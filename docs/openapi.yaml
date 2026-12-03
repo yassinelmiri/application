@@ -1,0 +1,92 @@
+openapi: 3.0.3
+info:
+  title: Anntel Mobile SMS API
+  version: 1.0.0
+  description: Contract between Anntel Marketing backend and private Android SMS devices.
+servers:
+  - url: https://YOUR-API-HOST
+paths:
+  /api/mobile/pair:
+    post:
+      summary: Redeem a one-time device pairing code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pairingCode]
+              properties:
+                pairingCode: { type: string }
+      responses:
+        '200':
+          description: Device paired
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deviceId, accessToken, expiresAt]
+                properties:
+                  deviceId: { type: string }
+                  accessToken: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '400': { description: Invalid or expired pairing code }
+        '429': { description: Too many attempts }
+  /api/mobile/queue/claim:
+    post:
+      summary: Atomically claim the next eligible SMS job
+      security: [{ DeviceBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId]
+              properties:
+                deviceId: { type: string }
+      responses:
+        '200':
+          description: A leased job
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, phoneE164, body, optIn, leaseExpiresAt]
+                properties:
+                  id: { type: string }
+                  phoneE164: { type: string, pattern: '^\\+[1-9][0-9]{7,14}$' }
+                  body: { type: string }
+                  optIn: { type: boolean, enum: [true] }
+                  leaseExpiresAt: { type: string, format: date-time }
+        '204': { description: No eligible job available }
+        '401': { description: Invalid device token }
+  /api/mobile/messages/{id}/status:
+    post:
+      summary: Report Android submission outcome
+      security: [{ DeviceBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId, status]
+              properties:
+                deviceId: { type: string }
+                status: { type: string, enum: [submitted, failed, rejected] }
+                detail: { type: string }
+      responses:
+        '204': { description: Status recorded }
+        '401': { description: Invalid device token }
+        '404': { description: Message or lease not found }
+components:
+  securitySchemes:
+    DeviceBearer:
+      type: http
+      scheme: bearer

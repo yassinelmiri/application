@@ -1,0 +1,111 @@
+import React, { useEffect, useState } from "react";
+import * as SecureStore from "expo-secure-store";
+import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import AnntelSms from "./modules/anntel-sms";
+import { pairDevice, claimNextMessage, reportMessageStatus, type DeviceCredentials } from "./src/api";
+
+const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+
+export default function App() {
+  const [pairCode, setPairCode] = useState("");
+  const [credentials, setCredentials] = useState<DeviceCredentials | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("Not connected");
+  const [sent, setSent] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    SecureStore.getItemAsync("anntel_sms_device_credentials").then(value => {
+      if (!active || !value) return;
+      try {
+        const saved = JSON.parse(value) as DeviceCredentials;
+        if (saved.deviceId && saved.accessToken && saved.expiresAt && new Date(saved.expiresAt).getTime() > Date.now()) {
+          setCredentials(saved);
+          setStatus("Connected · secure device credentials restored");
+        } else {
+          void SecureStore.deleteItemAsync("anntel_sms_device_credentials");
+        }
+      } catch { void SecureStore.deleteItemAsync("anntel_sms_device_credentials"); }
+    }).catch(() => setStatus("Secure credential storage unavailable"));
+    return () => { active = false; };
+  }, []);
+
+  async function connect() {
+    if (!API_URL) return Alert.alert("Backend not configured", "Set EXPO_PUBLIC_API_URL first.");
+    if (!pairCode.trim()) return Alert.alert("Pairing code required", "Enter a one-time code from the dashboard.");
+    setBusy(true);
+    try {
+      setCredentials(await pairDevice(API_URL, pairCode.trim()));
+      setStatus("Connected · waiting for approved messages");
+      setPairCode("");
+    } catch (e) {
+      Alert.alert("Connection failed", e instanceof Error ? e.message : "Unknown error");
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (!credentials) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const job = await claimNextMessage(API_URL, credentials);
+        if (job && !stopped) {
+          if (!job.id) {
+            setStatus("Queue error · job has no message ID");
+          } else if (job.optIn !== true || !job.phoneE164 || !job.body?.trim()) {
+            await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Missing required fields or explicit opt-in");
+            setStatus("Connected · invalid or non-consented job rejected");
+          } else {
+            try {
+              const permission = await AnntelSms.requestPermissionAsync();
+              if (!permission.granted) throw new Error("SMS permission was not granted in Android settings.");
+              const result = await AnntelSms.sendSmsAsync(job.phoneE164, job.body);
+              await reportMessageStatus(API_URL, credentials, job.id, "submitted", result);
+              setSent(v => v + 1);
+              setStatus("Connected · message submitted to Android");
+            } catch (e) {
+              const detail = e instanceof Error ? e.message : "SMS failed";
+              try { await reportMessageStatus(API_URL, credentials, job.id, "failed", detail); }
+              catch { setStatus("Connected · SMS result could not be reported to server"); }
+              setStatus("Connected · last message failed");
+            }
+          }
+        }
+      } catch (e) { setStatus(e instanceof Error ? e.message : "Backend connection error"); }
+      if (!stopped) timer = setTimeout(poll, 5000);
+    };
+    void poll();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [credentials]);
+
+  return <SafeAreaView style={styles.safe}><StatusBar style="dark" /><ScrollView contentContainerStyle={styles.page}>
+    <Text style={styles.eyebrow}>ANNTEL MARKETING</Text><Text style={styles.title}>SMS Gateway</Text>
+    <Text style={styles.subtitle}>Connect this Android phone to your campaign dashboard.</Text>
+    <View style={styles.card}>
+      <View style={styles.row}><View style={[styles.dot, credentials ? styles.green : styles.grey]} /><Text style={styles.status}>{status}</Text></View>
+      <Text style={styles.label}>MESSAGES SUBMITTED THIS SESSION</Text><Text style={styles.metric}>{sent}</Text>
+    </View>
+    {!credentials ? <View style={styles.card}>
+      <Text style={styles.heading}>Pair your device</Text><Text style={styles.copy}>Generate a one-time pairing code in your dashboard, then enter it here.</Text>
+      <TextInput value={pairCode} onChangeText={setPairCode} placeholder="One-time pairing code" autoCapitalize="characters" autoCorrect={false} style={styles.input} />
+      <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connect device</Text>}</TouchableOpacity>
+    </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue. Polling currently runs while the app is open.</Text><TouchableOpacity style={styles.secondary} onPress={() => { setCredentials(null); setStatus("Disconnected · device token remains valid until revoked"); }}><Text>Disconnect session</Text></TouchableOpacity></View>}
+    <View style={styles.notice}><Text style={styles.noticeTitle}>Consent & safety</Text><Text style={styles.noticeCopy}>Send only to recipients with documented opt-in. The server must verify consent and STOP/unsubscribe suppression before leasing every message. This app's opt-in check is an additional safeguard, not the source of consent.</Text></View>
+    <Text style={styles.footer}>Private Android build · Anntel</Text>
+  </ScrollView></SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  safe:{flex:1,backgroundColor:"#f4f6fb"}, page:{padding:22,paddingTop:36,gap:16},
+  eyebrow:{color:"#5367d8",fontSize:11,fontWeight:"800",letterSpacing:2}, title:{fontSize:32,fontWeight:"800",color:"#111827"},
+  subtitle:{color:"#667085",fontSize:14,lineHeight:21,marginTop:-8}, card:{backgroundColor:"#fff",borderRadius:18,padding:20,gap:12,borderWidth:1,borderColor:"#e8ebf2"},
+  row:{flexDirection:"row",alignItems:"center",gap:9}, dot:{width:9,height:9,borderRadius:5},green:{backgroundColor:"#16a36a"},grey:{backgroundColor:"#98a2b3"},
+  status:{color:"#344054",fontSize:13,fontWeight:"600"},label:{color:"#8993a4",fontSize:10,fontWeight:"800",letterSpacing:1.2,marginTop:8},
+  metric:{fontSize:36,fontWeight:"800",color:"#111827"},heading:{fontSize:18,fontWeight:"800",color:"#111827"},copy:{color:"#667085",fontSize:13,lineHeight:20},
+  input:{borderWidth:1,borderColor:"#d0d5dd",borderRadius:12,padding:14,color:"#101828"},button:{backgroundColor:"#4658d8",borderRadius:12,minHeight:50,alignItems:"center",justifyContent:"center"},
+  buttonText:{color:"#fff",fontWeight:"800"},secondary:{borderWidth:1,borderColor:"#d0d5dd",borderRadius:12,padding:13,alignItems:"center"},
+  notice:{backgroundColor:"#fff8e8",borderColor:"#f3dfae",borderWidth:1,borderRadius:15,padding:16,gap:6},noticeTitle:{color:"#805b10",fontWeight:"800"},noticeCopy:{color:"#725b2b",fontSize:12,lineHeight:18},
+  footer:{textAlign:"center",color:"#98a2b3",fontSize:11,marginVertical:16}
+});
