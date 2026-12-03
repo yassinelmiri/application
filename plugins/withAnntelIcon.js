@@ -1,4 +1,4 @@
-const { withAndroidManifest, withDangerousMod } = require("@expo/config-plugins");
+const { withAndroidManifest, withDangerousMod, withAppBuildGradle } = require("@expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
@@ -9,7 +9,6 @@ const foreground = `<vector xmlns:android="http://schemas.android.com/apk/res/an
     <path android:fillColor="#FFFFFFFF" android:pathData="M43,58 h8 v18 h-8 z M55,48 h8 v28 h-8 z M67,37 h8 v39 h-8 z"/>
     <path android:fillColor="#FFFF9410" android:pathData="M35,49 L55,31 L67,39 L88,17 L91,29 L69,51 L56,43 L43,56 Z"/>
 </vector>`;
-
 const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
@@ -18,7 +17,6 @@ const legacy = `<vector xmlns:android="http://schemas.android.com/apk/res/androi
     <path android:fillColor="#FFFFFFFF" android:pathData="M43,58 h8 v18 h-8 z M55,48 h8 v28 h-8 z M67,37 h8 v39 h-8 z"/>
     <path android:fillColor="#FFFF9410" android:pathData="M35,49 L55,31 L67,39 L88,17 L91,29 L69,51 L56,43 L43,56 Z"/>
 </vector>`;
-
 const adaptive = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/anntel_icon_background"/>
     <foreground android:drawable="@drawable/anntel_icon_foreground"/>
@@ -26,8 +24,19 @@ const adaptive = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/r
 
 module.exports = function withAnntelIcon(config) {
   config = withAndroidManifest(config, (mod) => {
-    const app = mod.modResults.manifest.application[0];
-    app.$["android:icon"] = "@mipmap/ic_launcher";
+    mod.modResults.manifest.application[0].$["android:icon"] = "@mipmap/ic_launcher";
+    return mod;
+  });
+  config = withAppBuildGradle(config, (mod) => {
+    mod.modResults.contents += `
+android {
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+`;
     return mod;
   });
   return withDangerousMod(config, ["android", async (mod) => {
