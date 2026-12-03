@@ -77,6 +77,7 @@ export default function App() {
       await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
       try { await AnntelSms.stopQueueServiceAsync(); } catch { /* Continue clearing local credentials. */ }
       setCredentials(null);
+      setServerOnline(false);
       setStatus("Disconnected · revoke this device in the dashboard to invalidate its token");
     } catch {
       Alert.alert("Could not clear credentials", "Please try again. The device token may still be stored securely.");
@@ -94,6 +95,7 @@ export default function App() {
           try { await AnntelSms.stopQueueServiceAsync(); } catch { /* Service may already be stopped. */ }
           if (!stopped) {
             setCredentials(null);
+            setServerOnline(false);
             setStatus("Device session expired · pair again");
           }
           return;
@@ -137,6 +139,7 @@ export default function App() {
           await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
           if (!stopped) {
             setCredentials(null);
+            setServerOnline(false);
             setStatus("Device token revoked or expired · pair again");
           }
           return;
@@ -185,9 +188,9 @@ const styles = StyleSheet.create({
   topline:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},title:{fontSize:25,fontWeight:"900",color:"#fff"},subtitle:{color:"#b7a99f",fontSize:13,lineHeight:20,marginTop:-10},
   connection:{flexDirection:"row",alignItems:"center",gap:7,backgroundColor:"#2a1b12",paddingHorizontal:11,paddingVertical:8,borderRadius:20},connectionText:{color:"#f6a13a",fontSize:10,fontWeight:"900",letterSpacing:1},
   statsHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:2},sectionTitle:{color:theme.colors.text,fontSize:16,fontWeight:"900"},resetText:{color:theme.colors.orangeBright,fontSize:12,fontWeight:"800"},statsGrid:{gap:9},statsRow:{flexDirection:"row",gap:9},statsFootnote:{color:theme.colors.textSubtle,fontSize:10,lineHeight:15,marginTop:-8},
-  card:{backgroundColor:"#241a14",borderRadius:18,padding:18,gap:13,borderWidth:1,borderColor:"#49301e"},row:{flexDirection:"row",alignItems:"center",gap:9},dot:{width:9,height:9,borderRadius:5},green:{backgroundColor:"#2bc47d"},orange:{backgroundColor:"#ef8b25"},
+  card:{backgroundColor:theme.colors.surfaceElevated,borderRadius:18,padding:18,gap:13,borderWidth:1,borderColor:theme.colors.border},row:{flexDirection:"row",alignItems:"center",gap:9},dot:{width:9,height:9,borderRadius:5},green:{backgroundColor:"#2bc47d"},orange:{backgroundColor:"#ef8b25"},
   status:{color:"#e8ddd4",fontSize:12,fontWeight:"700",flex:1},heading:{fontSize:18,fontWeight:"900",color:"#fff"},copy:{color:"#b8a99e",fontSize:13,lineHeight:20},
-  input:{borderWidth:1,borderColor:"#59402e",backgroundColor:"#19120e",borderRadius:12,padding:14,color:"#fff"},button:{backgroundColor:"#ed8115",borderRadius:12,minHeight:50,alignItems:"center",justifyContent:"center"},buttonText:{color:"#1c1108",fontWeight:"900"},
+  input:{borderWidth:1,borderColor:"#59402e",backgroundColor:"#19120e",borderRadius:12,padding:14,color:"#fff"},button:{backgroundColor:theme.colors.orange,borderRadius:12,minHeight:50,alignItems:"center",justifyContent:"center"},buttonText:{color:"#1c1108",fontWeight:"900"},
   secondary:{borderWidth:1,borderColor:"#8a4b20",borderRadius:12,padding:13,alignItems:"center"},secondaryText:{color:"#ffad57",fontWeight:"800"},
   info:{backgroundColor:"#211912",borderColor:"#5a371d",borderWidth:1,borderRadius:15,padding:15,gap:6},infoTitle:{color:"#ff9b32",fontWeight:"900"},infoCopy:{color:"#c4b5a9",fontSize:12,lineHeight:18},
   footer:{textAlign:"center",color:"#806f62",fontSize:10,marginVertical:12}
