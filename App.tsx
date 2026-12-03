@@ -93,7 +93,7 @@ export default function App() {
             await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Invalid job, expired lease, or missing explicit opt-in");
             setStatus("Connected · invalid, expired, or non-consented job rejected");
           } else {
-            let submittedResult: string;
+            let submittedResult: string | null = null;
             try {
               const permission = await AnntelSms.requestPermissionAsync();
               if (!permission.granted) throw new Error("SMS permission was not granted in Android settings.");
@@ -103,14 +103,15 @@ export default function App() {
               try { await reportMessageStatus(API_URL, credentials, job.id, "failed", detail); }
               catch { /* Lease expiry is handled server-side without blind resend. */ }
               setStatus("Connected · last message failed");
-              return;
             }
-            setSent(v => v + 1);
-            setStatus("Connected · SMS accepted by Android (delivery not confirmed)");
-            try {
-              await reportMessageStatus(API_URL, credentials, job.id, "submitted", submittedResult);
-            } catch {
-              setStatus("SMS accepted by Android · result sync pending; do not resend manually");
+            if (submittedResult) {
+              setSent(v => v + 1);
+              setStatus("Connected · SMS accepted by Android (delivery not confirmed)");
+              try {
+                await reportMessageStatus(API_URL, credentials, job.id, "submitted", submittedResult);
+              } catch {
+                setStatus("SMS accepted by Android · result sync pending; do not resend manually");
+              }
             }
           }
         }
