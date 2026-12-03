@@ -1,54 +1,57 @@
-# Website ↔ Android integration
+# Website ↔ Android SMS gateway contract
 
-This document defines the contract between the Anntel Marketing website and the private Android SMS gateway. The website is the control plane; the Android phone is an execution device that submits SMS through its SIM.
+The website is the control plane and PostgreSQL source of truth. The Android app is an execution device that submits approved SMS through its SIM. No SMS provider or PostgreSQL connection is used by the APK.
 
-## Request flow
-1. An authenticated dashboard user creates a device pairing session.
-2. The website displays a short-lived, single-use pairing code or QR code.
-3. The Android app exchanges the code for a device ID and rotatable device credentials.
-4. The phone claims a leased queue job. The backend decides whether consent is valid and the recipient is not suppressed.
-5. The phone submits the SMS to Android and reports the result.
-6. The dashboard receives server-side updates through WebSocket/SSE/realtime or refreshes status.
+## Pairing and device credentials
 
-## API contract
+1. An authenticated dashboard user opens **SMS → Appareils SMS** and creates a pairing code.
+2. The code is random, single-use and expires after 10 minutes.
+3. The app exchanges it at `POST /api/mobile/pair`.
+4. The server stores only a SHA-256 hash of the device bearer token. The raw token is returned once and saved in Android Keystore through Expo SecureStore.
+5. Device tokens expire after 90 days. Revoking the device immediately invalidates the token.
 
-The API base URL must be the backend API origin, not necessarily https://marketing.anntel.fr (that URL identifies the dashboard workspace).
+Pair request: `{ "pairingCode": "...", "deviceName": "Anntel Android", "appVersion": "1.0.0" }`
 
-### POST /api/mobile/pair
-Request: { "pairingCode": "single-use-code" }
-Response: { "deviceId": "device_123", "accessToken": "opaque-device-token", "expiresAt": "ISO-8601" }
+Pair response: `{ "deviceId": "uuid", "accessToken": "opaque-secret", "expiresAt": "ISO-8601" }`
 
-Pairing codes must expire quickly, be single-use, rate-limited and tenant-bound. Never place a permanent API key in the APK.
+## Device API
 
 ### POST /api/mobile/queue/claim
-Authorization: Bearer device access token.
-Request: { "deviceId": "device_123" }
-Response when work exists:
-{ "id": "message_123", "phoneE164": "+212600000000", "body": "Message text", "optIn": true, "leaseExpiresAt": "ISO-8601" }
-Response when empty: HTTP 204.
+Authorization: `Bearer <device-token>`
 
-The server must atomically lease a job to one device, check tenant ownership, campaign state, recipient consent, STOP/unsubscribe suppression, schedule windows, and per-campaign/device/recipient rate limits. The optIn field is informational only; server enforcement is authoritative.
+The backend updates device activity and atomically leases one eligible message. It checks:
+- the device is active and belongs to the campaign owner;
+- the campaign is in progress and assigned to this device;
+- contact consent is currently granted and has a timestamp;
+- the recipient is not on the STOP/suppression list;
+- the device's configured per-minute throughput has not been reached.
+
+Response: `{ "id": "recipient-id", "phoneE164": "+212...", "body": "...", "optIn": true, "leaseExpiresAt": "ISO-8601" }`. Empty queue returns HTTP 204.
+
+A lease lasts two minutes. An expired lease is marked uncertain/failed and is not blindly retried, because the phone may have submitted the SMS just before losing connectivity. This avoids automatic duplicate messages; operators should review uncertain sends.
 
 ### POST /api/mobile/messages/{id}/status
-Authorization: Bearer device access token.
-Request: { "deviceId": "device_123", "status": "submitted|failed|rejected", "detail": "optional diagnostic" }
-The server records an immutable event and updates campaign counters. submitted means Android accepted the request, not carrier delivery.
+Authorization: `Bearer <device-token>`
 
-## Website changes
-- Devices page: create pairing code, display QR, last-seen, connection state, app version, revoke device.
-- Campaign page: choose sender device and show queued/submitted/failed/delivered counters.
-- Contact consent ledger: source, timestamp, wording/version, proof and revocation timestamp.
-- Suppression list: process STOP and unsubscribe requests before queue claim.
-- Audit log: campaign actions, device claims and status changes.
+Request: `{ "status": "submitted|failed|rejected", "detail": "optional diagnostic" }`
 
-## Reliability and security
-- TLS only. Store hashed pairing codes and rotate/revoke device tokens.
-- Never trust phone-provided consent or tenant IDs.
-- Use atomic queue leases and an idempotency key per campaign-recipient message.
-- Do not blindly retry an uncertain SMS submission; exactly-once SMS cannot be guaranteed by this API.
-- Apply consent, sender identification, quiet hours and throughput rules for each destination country.
-- Add encrypted token storage, WorkManager background work, retry/backoff and Android send/delivery callbacks before production.
-- Protect against replay, brute force, unauthorized devices and cross-tenant access.
+The server checks that the recipient is leased by this device, records an event and refreshes campaign counters. `submitted` means Android accepted the request; it does not mean the carrier delivered the SMS.
 
-## Current implementation boundary
-The Android branch contains a UI scaffold, a TypeScript API client and a basic native SMS module. This contract is not yet implemented by the website/backend. Inspect the real dashboard framework and database schema before adding server routes or migrations.
+## Dashboard API (session authenticated)
+
+- `GET /api/sms/devices`: list authorized devices and last activity.
+- `POST /api/sms/devices`: create a pairing code (action: `pairing-code`).
+- `PATCH /api/sms/devices`: revoke a device.
+- `GET /api/sms/consent?listId=...`: list contacts and their consent state.
+- `POST /api/sms/consent`: grant, revoke or record STOP with source and proof.
+- `GET /api/sms/campaigns`: list campaigns and counters.
+- `POST /api/sms/campaigns`: create a campaign from a list and an owned Android device. Only contacts with active consent and no suppression are inserted.
+- `PATCH /api/sms/campaigns`: start, pause, resume or stop a campaign.
+
+All dashboard mutations use the existing session authentication, SMS permission and same-origin checks. Mobile routes use device bearer authentication. PostgreSQL connection details are never returned to the app.
+
+## Current release boundary
+
+- Foreground polling works while the Android app is open.
+- WorkManager/foreground-service background execution, Android sent/delivery broadcast receivers, dual-SIM selection and automatic inbound STOP detection still need implementation and physical-device testing.
+- Use HTTPS only. Test with a real SIM and explicitly opted-in test contacts before live campaigns.
