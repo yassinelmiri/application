@@ -1,35 +1,31 @@
 # Anntel SMS Android
 
-Private Android SMS gateway foundation for Anntel Marketing.
+Private Android SIM gateway for the Anntel Marketing dashboard.
 
-## Included
-- Expo React Native application shell and internal APK profiles.
-- Local Android Expo module that submits SMS through Android's SmsManager and the phone's active/default SMS subscription.
-- Runtime SEND_SMS permission check before each send.
-- One-time device pairing UI and typed API client.
-- Foreground queue polling and status reporting.
-- Client-side validation as a secondary guard; server-side consent enforcement remains mandatory.
-
-## Backend API contract still required
-The dashboard/backend must implement:
-1. POST /api/mobile/pair with { pairingCode }; return { deviceId, accessToken }. Pairing codes must be one-time, short-lived and rate-limited.
-2. POST /api/mobile/queue/claim with { deviceId }; return one job { id, phoneE164, body, optIn: true } or HTTP 204 when empty.
-3. POST /api/mobile/messages/:id/status with { deviceId, status, detail }.
-
-The server must authenticate the device, bind it to its tenant, atomically lease queue jobs, enforce current recorded consent, STOP/unsubscribe suppression, campaign/device/recipient rate limits and idempotency. Never rely on a client opt-in flag as the only consent check.
+## Implemented
+- Expo SDK 58 / React Native 0.88 application.
+- Native Android SMS module using `SmsManager` and the device's default SMS SIM.
+- Runtime `SEND_SMS` permission check.
+- One-time device pairing with a custom device name.
+- 90-day device bearer token stored with Expo SecureStore / Android Keystore.
+- Foreground queue polling, E.164 / lease / explicit-opt-in checks and status reporting.
+- Native send-result callback: the app waits for Android's per-part SMS sent result before reporting `submitted`. This is not a delivery receipt.
+- Website/backend endpoints are documented in `docs/backend-integration.md` and maintained in `yassinelmiri/marketing`, branch `chatgpt`.
 
 ## Configure and build
-1. Copy .env.example to .env and set EXPO_PUBLIC_API_URL to the actual HTTPS API origin. The dashboard URL is not necessarily the API endpoint.
-2. Run npm install.
-3. Run npx expo install --fix and npx expo-doctor to align dependencies with the installed Expo SDK.
-4. Run npx expo prebuild --platform android.
-5. Build with npx expo run:android or configure EAS and run eas build --platform android --profile preview.
+1. Copy `.env.example` to `.env`.
+2. Set `EXPO_PUBLIC_API_URL` to the deployed Marketing API origin (HTTPS), not a PostgreSQL address.
+3. Run `npm install`.
+4. Run `npx expo-doctor` and `npx tsc --noEmit`.
+5. Run `npx expo prebuild --platform android`.
+6. Build a private APK with the EAS preview profile or `npx expo run:android`.
 
-## Known limitations — not production ready
-- Device credentials are currently held in memory; encrypted persistence and server-side token revocation are still required.
-- Disconnecting the screen does not revoke the server-side device token.
-- Polling runs only while the app is open; WorkManager/foreground-service behavior is not implemented.
-- The app uses the Android default SMS subscription; dual-SIM selection is not implemented.
-- No sent/delivery broadcast receivers, durable outbox or safe retry strategy yet.
-- Native send success means Android accepted the request, not that the carrier delivered the SMS.
-- No real backend endpoints are implemented in this repository. Do not send campaigns until the website integration and physical-device tests are complete.
+The pairing token is not a database credential. PostgreSQL credentials remain exclusively on the website server.
+
+## Operational limits before production
+- Queue polling currently runs while the app process is active; reliable background execution using a foreground service still needs implementation and testing.
+- Android send-result callbacks report whether the SMS parts were accepted by the telephony stack/network. Carrier delivery receipts are not implemented.
+- Dual-SIM selection is not implemented; Android's default SMS SIM is used.
+- If the phone loses connectivity after Android sends an SMS but before it reports the result, the server marks the expired lease uncertain rather than automatically resending and risking duplicates.
+- STOP can be recorded from the dashboard consent panel. Automatic inbound STOP detection requires a separately designed inbound-SMS receiver flow.
+- Test on a physical Android phone with a real SIM and explicitly opted-in test numbers before any live campaign. Follow destination-country telecom, privacy and marketing rules.

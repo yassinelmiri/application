@@ -2,9 +2,9 @@ openapi: 3.0.3
 info:
   title: Anntel Mobile SMS API
   version: 1.0.0
-  description: Contract between Anntel Marketing backend and private Android SMS devices.
+  description: Contract between Anntel Marketing backend and private Android SMS devices. Device pairing codes expire after 10 minutes; device tokens expire after 90 days.
 servers:
-  - url: https://YOUR-API-HOST
+  - url: https://marketing.anntel.fr
 paths:
   /api/mobile/pair:
     post:
@@ -18,8 +18,10 @@ paths:
               required: [pairingCode]
               properties:
                 pairingCode: { type: string }
+                deviceName: { type: string, maxLength: 120 }
+                appVersion: { type: string, maxLength: 32 }
       responses:
-        '200':
+        '201':
           description: Device paired
           content:
             application/json:
@@ -31,7 +33,6 @@ paths:
                   accessToken: { type: string }
                   expiresAt: { type: string, format: date-time }
         '400': { description: Invalid or expired pairing code }
-        '429': { description: Too many attempts }
   /api/mobile/queue/claim:
     post:
       summary: Atomically claim the next eligible SMS job
@@ -47,7 +48,7 @@ paths:
                 deviceId: { type: string }
       responses:
         '200':
-          description: A leased job
+          description: A leased job; app submits via SmsManager. submitted means Android accepted the request, not carrier delivery
           content:
             application/json:
               schema:

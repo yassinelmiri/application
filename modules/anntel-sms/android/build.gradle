@@ -1,2 +1,10 @@
 apply plugin: 'com.android.library'
 apply plugin: 'expo-module-gradle-plugin'
+
+version = "1.0.0"
+
+android {
+  namespace "com.anntel.sms"
+}
+
+// Explicit namespace required by modern Android Gradle Plugin versions.

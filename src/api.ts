@@ -4,24 +4,47 @@ export type QueueMessage = { id: string; phoneE164: string; body: string; optIn:
 async function request<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...init.headers }
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...init.headers }
   });
-  if (!response.ok) throw new Error("API " + response.status + ": " + (await response.text()).slice(0, 180));
-  if (response.status === 204) return undefined as T;
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 180);
+    throw new Error("API " + response.status + (detail ? ": " + detail : ""));
+  }
+  if (response.status === 204 || response.status === 205) return undefined as T;
   return response.json() as Promise<T>;
 }
-export async function pairDevice(baseUrl: string, pairingCode: string): Promise<DeviceCredentials> {
+
+export async function pairDevice(baseUrl: string, pairingCode: string, deviceName = 'Anntel Android'): Promise<DeviceCredentials> {
   const result = await request<DeviceCredentials>(baseUrl + "/api/mobile/pair", undefined, {
     method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName: "Anntel Android", appVersion: "1.0.0" })
+    body: JSON.stringify({ pairingCode, deviceName, appVersion: "1.0.0" })
   });
-  if (!result.deviceId || !result.accessToken || !result.expiresAt) throw new Error("Invalid device credential response");
+  if (!result?.deviceId || !result.accessToken || !result.expiresAt || !Number.isFinite(Date.parse(result.expiresAt)) || Date.parse(result.expiresAt) <= Date.now()) {
+    throw new Error("Invalid or expired device credential response");
+  }
   return result;
 }
+
 export async function claimNextMessage(baseUrl: string, device: DeviceCredentials): Promise<QueueMessage | null> {
-  return request<QueueMessage | null>(baseUrl + "/api/mobile/queue/claim", device.accessToken, { method: "POST", body: JSON.stringify({ deviceId: device.deviceId }) });
+  const result = await request<QueueMessage | null>(baseUrl + "/api/mobile/queue/claim", device.accessToken, {
+    method: "POST",
+    body: JSON.stringify({ deviceId: device.deviceId })
+  });
+  if (result === undefined || result === null) return null;
+  if (typeof result !== "object" || Array.isArray(result)) throw new Error("Invalid queue response");
+  return result;
 }
-export async function reportMessageStatus(baseUrl: string, device: DeviceCredentials, messageId: string, status: "submitted" | "failed" | "rejected", detail?: string): Promise<void> {
-  if (!messageId) return;
-  await request<void>(baseUrl + "/api/mobile/messages/" + encodeURIComponent(messageId) + "/status", device.accessToken, { method: "POST", body: JSON.stringify({ deviceId: device.deviceId, status, detail }) });
+
+export async function reportMessageStatus(
+  baseUrl: string,
+  device: DeviceCredentials,
+  messageId: string,
+  status: "submitted" | "failed" | "rejected",
+  detail?: string
+): Promise<void> {
+  if (!messageId) throw new Error("Cannot report status without a message ID");
+  await request<void>(baseUrl + "/api/mobile/messages/" + encodeURIComponent(messageId) + "/status", device.accessToken, {
+    method: "POST",
+    body: JSON.stringify({ deviceId: device.deviceId, status, detail: detail?.slice(0, 500) })
+  });
 }
