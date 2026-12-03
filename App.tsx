@@ -4,6 +4,8 @@ import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, StyleSheet, 
 import { StatusBar } from "expo-status-bar";
 import AnntelSms from "./modules/anntel-sms";
 import { pairDevice, claimNextMessage, reportMessageStatus, type DeviceCredentials } from "./src/api";
+import { StatCard } from "./src/components/StatCard";
+import { theme } from "./src/theme";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
@@ -26,6 +28,7 @@ export default function App() {
 
   useEffect(() => { SecureStore.getItemAsync(STATS_KEY).then(raw => { if (raw) { const parsed = JSON.parse(raw); const restored = { sent: Number(parsed.sent)||0, failed: Number(parsed.failed)||0, rejected: Number(parsed.rejected)||0 }; statsRef.current = restored; setStats(restored); } }).catch(() => {}); }, []);
   async function recordStat(kind: "sent" | "failed" | "rejected") { const next = { ...statsRef.current, [kind]: statsRef.current[kind] + 1 }; statsRef.current = next; setStats(next); await SecureStore.setItemAsync(STATS_KEY, JSON.stringify(next)); }
+  async function resetStats() { Alert.alert("Réinitialiser les statistiques ?", "Les compteurs enregistrés sur ce téléphone seront remis à zéro.", [{ text: "Annuler", style: "cancel" }, { text: "Réinitialiser", style: "destructive", onPress: () => { const empty = { sent: 0, failed: 0, rejected: 0 }; statsRef.current = empty; setStats(empty); void SecureStore.setItemAsync(STATS_KEY, JSON.stringify(empty)); } }]); }
 
   useEffect(() => {
     let active = true;
@@ -150,11 +153,18 @@ export default function App() {
     <View style={styles.brand}><Image source={{ uri: BRAND_LOGO }} style={styles.logo} resizeMode="contain" /><Text style={styles.brandName}>G-MARKETING</Text><Text style={styles.brandSub}>SMS CAMPAIGN GATEWAY</Text></View>
     <View style={styles.topline}><Text style={styles.title}>Tableau de bord</Text><View style={styles.connection}><View style={[styles.dot, serverOnline ? styles.green : styles.orange]} /><Text style={styles.connectionText}>{serverOnline ? "EN LIGNE" : "HORS LIGNE"}</Text></View></View>
     <Text style={styles.subtitle}>Votre téléphone Android connecté à Anntel Marketing.</Text>
+    <View style={styles.statsHeader}><Text style={styles.sectionTitle}>Statistiques d’envoi</Text><TouchableOpacity onPress={resetStats}><Text style={styles.resetText}>Réinitialiser</Text></TouchableOpacity></View>
     <View style={styles.statsGrid}>
-      <View style={styles.statCard}><Text style={styles.statLabel}>ENVOYÉS</Text><Text style={styles.metric}>{stats.sent}</Text><Text style={styles.statHint}>Acceptés par Android</Text></View>
-      <View style={styles.statCard}><Text style={styles.statLabel}>ÉCHECS</Text><Text style={styles.metric}>{stats.failed}</Text><Text style={styles.statHint}>Envois refusés</Text></View>
-      <View style={styles.statCard}><Text style={styles.statLabel}>REJETÉS</Text><Text style={styles.metric}>{stats.rejected}</Text><Text style={styles.statHint}>Jobs non valides</Text></View>
+      <View style={styles.statsRow}>
+        <StatCard label="ENVOYÉS" value={stats.sent} hint="Acceptés par Android" tone="success" />
+        <StatCard label="ÉCHECS" value={stats.failed} hint="Envoi non accepté" tone="danger" />
+      </View>
+      <View style={styles.statsRow}>
+        <StatCard label="REJETÉS" value={stats.rejected} hint="Consentement ou données invalides" tone="neutral" />
+        <StatCard label="TAUX ACCEPTÉ" value={((stats.sent + stats.failed + stats.rejected) ? Math.round(stats.sent / (stats.sent + stats.failed + stats.rejected) * 100) : 0) + "%"} hint="Part acceptée par Android" tone="orange" />
+      </View>
     </View>
+    <Text style={styles.statsFootnote}>Compteurs locaux sur cet appareil · l’acceptation Android ne confirme pas la livraison au destinataire.</Text>
     <View style={styles.card}>
       <View style={styles.row}><View style={[styles.dot, credentials ? styles.green : styles.orange]} /><Text style={styles.status}>{status}</Text></View>
       {!credentials ? <><Text style={styles.heading}>Connecter cet appareil</Text><Text style={styles.copy}>Créez un code d’association à usage unique depuis votre dashboard, puis saisissez-le ici.</Text>
@@ -170,11 +180,11 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:"#15100d"}, page:{padding:20,paddingTop:24,paddingBottom:36,gap:16},
+  safe:{flex:1,backgroundColor:theme.colors.background}, page:{padding:20,paddingTop:24,paddingBottom:36,gap:16},
   brand:{alignItems:"center",paddingVertical:10,gap:3},logo:{width:164,height:114},brandName:{color:"#fff",fontSize:22,fontWeight:"900",letterSpacing:1.5},brandSub:{color:"#f28a16",fontSize:10,fontWeight:"800",letterSpacing:2},
   topline:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},title:{fontSize:25,fontWeight:"900",color:"#fff"},subtitle:{color:"#b7a99f",fontSize:13,lineHeight:20,marginTop:-10},
   connection:{flexDirection:"row",alignItems:"center",gap:7,backgroundColor:"#2a1b12",paddingHorizontal:11,paddingVertical:8,borderRadius:20},connectionText:{color:"#f6a13a",fontSize:10,fontWeight:"900",letterSpacing:1},
-  statsGrid:{flexDirection:"row",gap:9},statCard:{flex:1,backgroundColor:"#241a14",borderRadius:15,padding:12,borderWidth:1,borderColor:"#3b281a",gap:5},statLabel:{color:"#c78a51",fontSize:9,fontWeight:"900",letterSpacing:1},metric:{fontSize:29,fontWeight:"900",color:"#ff941f"},statHint:{fontSize:9,color:"#aa9a8e"},
+  statsHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:2},sectionTitle:{color:theme.colors.text,fontSize:16,fontWeight:"900"},resetText:{color:theme.colors.orangeBright,fontSize:12,fontWeight:"800"},statsGrid:{gap:9},statsRow:{flexDirection:"row",gap:9},statsFootnote:{color:theme.colors.textSubtle,fontSize:10,lineHeight:15,marginTop:-8},
   card:{backgroundColor:"#241a14",borderRadius:18,padding:18,gap:13,borderWidth:1,borderColor:"#49301e"},row:{flexDirection:"row",alignItems:"center",gap:9},dot:{width:9,height:9,borderRadius:5},green:{backgroundColor:"#2bc47d"},orange:{backgroundColor:"#ef8b25"},
   status:{color:"#e8ddd4",fontSize:12,fontWeight:"700",flex:1},heading:{fontSize:18,fontWeight:"900",color:"#fff"},copy:{color:"#b8a99e",fontSize:13,lineHeight:20},
   input:{borderWidth:1,borderColor:"#59402e",backgroundColor:"#19120e",borderRadius:12,padding:14,color:"#fff"},button:{backgroundColor:"#ed8115",borderRadius:12,minHeight:50,alignItems:"center",justifyContent:"center"},buttonText:{color:"#1c1108",fontWeight:"900"},
