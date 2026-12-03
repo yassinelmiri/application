@@ -14,10 +14,10 @@ async function request<T>(url: string, token?: string, init: RequestInit = {}): 
   return response.json() as Promise<T>;
 }
 
-export async function pairDevice(baseUrl: string, pairingCode: string): Promise<DeviceCredentials> {
+export async function pairDevice(baseUrl: string, pairingCode: string, deviceName = 'Anntel Android'): Promise<DeviceCredentials> {
   const result = await request<DeviceCredentials>(baseUrl + "/api/mobile/pair", undefined, {
     method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName: "Anntel Android", appVersion: "1.0.0" })
+    body: JSON.stringify({ pairingCode, deviceName, appVersion: "1.0.0" })
   });
   if (!result?.deviceId || !result.accessToken || !result.expiresAt || !Number.isFinite(Date.parse(result.expiresAt)) || Date.parse(result.expiresAt) <= Date.now()) {
     throw new Error("Invalid or expired device credential response");
