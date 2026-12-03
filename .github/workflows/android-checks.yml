@@ -29,6 +29,8 @@ jobs:
         run: npx expo config --type public
       - name: Run Expo Doctor
         run: npx expo-doctor
+      - name: TypeScript check
+        run: npx tsc --noEmit
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
       - name: Compile Android debug APK
