@@ -116,6 +116,14 @@ export default function App() {
           }
         }
       } catch (e) {
+        if (e instanceof Error && e.message.startsWith("API 401:")) {
+          await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+          if (!stopped) {
+            setCredentials(null);
+            setStatus("Device token revoked or expired · pair again");
+          }
+          return;
+        }
         if (!stopped) setStatus(e instanceof Error ? e.message : "Backend connection error");
       }
       if (!stopped) timer = setTimeout(poll, 5000);
