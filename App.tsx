@@ -6,6 +6,11 @@ import AnntelSms from "./modules/anntel-sms";
 import { pairDevice, claimNextMessage, reportMessageStatus, type DeviceCredentials } from "./src/api";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+const CREDENTIALS_KEY = "anntel_sms_device_credentials";
+
+function isValidPhone(value: string): boolean {
+  return /^\+[1-9][0-9]{7,14}$/.test(value);
+}
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
@@ -16,7 +21,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    SecureStore.getItemAsync("anntel_sms_device_credentials").then(value => {
+    SecureStore.getItemAsync(CREDENTIALS_KEY).then(value => {
       if (!active || !value) return;
       try {
         const saved = JSON.parse(value) as DeviceCredentials;
@@ -24,23 +29,43 @@ export default function App() {
           setCredentials(saved);
           setStatus("Connected · secure device credentials restored");
         } else {
-          void SecureStore.deleteItemAsync("anntel_sms_device_credentials");
+          void SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+          setStatus("Saved session expired · pair this device again");
         }
-      } catch { void SecureStore.deleteItemAsync("anntel_sms_device_credentials"); }
+      } catch {
+        void SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+        setStatus("Saved session invalid · pair this device again");
+      }
     }).catch(() => setStatus("Secure credential storage unavailable"));
     return () => { active = false; };
   }, []);
 
   async function connect() {
     if (!API_URL) return Alert.alert("Backend not configured", "Set EXPO_PUBLIC_API_URL first.");
+    if (!/^https:\/\//i.test(API_URL) && !/^http:\/\/localhost(:\d+)?$/i.test(API_URL)) {
+      return Alert.alert("Insecure API URL", "Use an HTTPS API URL for device pairing.");
+    }
     if (!pairCode.trim()) return Alert.alert("Pairing code required", "Enter a one-time code from the dashboard.");
     setBusy(true);
     try {
-      setCredentials(await pairDevice(API_URL, pairCode.trim()));
+      const nextCredentials = await pairDevice(API_URL, pairCode.trim());
+      await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(nextCredentials));
+      setCredentials(nextCredentials);
       setStatus("Connected · waiting for approved messages");
       setPairCode("");
     } catch (e) {
       Alert.alert("Connection failed", e instanceof Error ? e.message : "Unknown error");
+    } finally { setBusy(false); }
+  }
+
+  async function disconnect() {
+    setBusy(true);
+    try {
+      await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+      setCredentials(null);
+      setStatus("Disconnected · revoke this device in the dashboard to invalidate its token");
+    } catch {
+      Alert.alert("Could not clear credentials", "Please try again. The device token may still be stored securely.");
     } finally { setBusy(false); }
   }
 
@@ -50,13 +75,22 @@ export default function App() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
+        if (new Date(credentials.expiresAt).getTime() <= Date.now()) {
+          await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+          if (!stopped) {
+            setCredentials(null);
+            setStatus("Device session expired · pair again");
+          }
+          return;
+        }
         const job = await claimNextMessage(API_URL, credentials);
         if (job && !stopped) {
           if (!job.id) {
             setStatus("Queue error · job has no message ID");
-          } else if (job.optIn !== true || !job.phoneE164 || !job.body?.trim()) {
-            await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Missing required fields or explicit opt-in");
-            setStatus("Connected · invalid or non-consented job rejected");
+          } else if (job.optIn !== true || !isValidPhone(job.phoneE164) || !job.body?.trim() ||
+            !job.leaseExpiresAt || new Date(job.leaseExpiresAt).getTime() <= Date.now()) {
+            await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Invalid job, expired lease, or missing explicit opt-in");
+            setStatus("Connected · invalid, expired, or non-consented job rejected");
           } else {
             try {
               const permission = await AnntelSms.requestPermissionAsync();
@@ -64,7 +98,7 @@ export default function App() {
               const result = await AnntelSms.sendSmsAsync(job.phoneE164, job.body);
               await reportMessageStatus(API_URL, credentials, job.id, "submitted", result);
               setSent(v => v + 1);
-              setStatus("Connected · message submitted to Android");
+              setStatus("Connected · message submitted to Android (delivery not confirmed)");
             } catch (e) {
               const detail = e instanceof Error ? e.message : "SMS failed";
               try { await reportMessageStatus(API_URL, credentials, job.id, "failed", detail); }
@@ -73,7 +107,9 @@ export default function App() {
             }
           }
         }
-      } catch (e) { setStatus(e instanceof Error ? e.message : "Backend connection error"); }
+      } catch (e) {
+        if (!stopped) setStatus(e instanceof Error ? e.message : "Backend connection error");
+      }
       if (!stopped) timer = setTimeout(poll, 5000);
     };
     void poll();
@@ -91,7 +127,7 @@ export default function App() {
       <Text style={styles.heading}>Pair your device</Text><Text style={styles.copy}>Generate a one-time pairing code in your dashboard, then enter it here.</Text>
       <TextInput value={pairCode} onChangeText={setPairCode} placeholder="One-time pairing code" autoCapitalize="characters" autoCorrect={false} style={styles.input} />
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connect device</Text>}</TouchableOpacity>
-    </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue. Polling currently runs while the app is open.</Text><TouchableOpacity style={styles.secondary} onPress={() => { setCredentials(null); setStatus("Disconnected · device token remains valid until revoked"); }}><Text>Disconnect session</Text></TouchableOpacity></View>}
+    </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue. Polling currently runs while the app is open.</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text>Disconnect this phone</Text></TouchableOpacity></View>}
     <View style={styles.notice}><Text style={styles.noticeTitle}>Consent & safety</Text><Text style={styles.noticeCopy}>Send only to recipients with documented opt-in. The server must verify consent and STOP/unsubscribe suppression before leasing every message. This app's opt-in check is an additional safeguard, not the source of consent.</Text></View>
     <Text style={styles.footer}>Private Android build · Anntel</Text>
   </ScrollView></SafeAreaView>;
