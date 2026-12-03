@@ -11,6 +11,6 @@
       "permissions": ["android.permission.SEND_SMS"],
       "allowBackup": false
     },
-    "plugins": ["expo-secure-store"]
+    "plugins": ["expo-secure-store", "./plugins/withAnntelIcon"]
   }
 }
