@@ -30,6 +30,18 @@ class AnntelSmsModule : Module() {
       )
     }
 
+    AsyncFunction("requestNotificationPermissionAsync") { promise: Promise ->
+      if (android.os.Build.VERSION.SDK_INT < 33) {
+        promise.resolve(mapOf("granted" to true))
+      } else {
+        Permissions.askForPermissionsWithPermissionsManager(
+          appContext.permissions,
+          promise,
+          "android.permission.POST_NOTIFICATIONS"
+        )
+      }
+    }
+
     AsyncFunction("startQueueServiceAsync") {
       val context = appContext.reactContext ?: throw Exception("Android context unavailable")
       val intent = Intent(context, AnntelQueueService::class.java).setAction(AnntelQueueService.ACTION_START)
