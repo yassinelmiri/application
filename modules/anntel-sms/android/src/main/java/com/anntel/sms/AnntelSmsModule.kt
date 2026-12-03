@@ -30,6 +30,17 @@ class AnntelSmsModule : Module() {
       )
     }
 
+    AsyncFunction("startQueueServiceAsync") {
+      val context = appContext.reactContext ?: throw Exception("Android context unavailable")
+      val intent = Intent(context, AnntelQueueService::class.java).setAction(AnntelQueueService.ACTION_START)
+      if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    AsyncFunction("stopQueueServiceAsync") {
+      val context = appContext.reactContext ?: throw Exception("Android context unavailable")
+      context.stopService(Intent(context, AnntelQueueService::class.java))
+    }
+
     AsyncFunction("sendSmsAsync") { phoneNumber: String, message: String, promise: Promise ->
       val context = appContext.reactContext ?: throw Exception("Android context unavailable")
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
