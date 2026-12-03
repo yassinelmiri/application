@@ -23,7 +23,8 @@ Last updated: 2026-12-03
 - [x] CI generates the native Android project, compiles a debug APK and uploads it as a short-lived artifact
 - [ ] Confirm the native Android compile CI run passes with the SMS callback module
 - [ ] Physical-device testing with a real SIM and carrier
-- [ ] Foreground service / reliable background queue processing
+- [x] Android foreground keep-alive service, persistent notification, partial wake lock, start/stop lifecycle
+- [ ] Validate JavaScript queue polling in background on physical devices and across vendor battery policies
 - [ ] Carrier delivery receipts and durable local outbox
 - [ ] Dual-SIM selection and compatibility testing
 
