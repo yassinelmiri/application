@@ -49,7 +49,7 @@ export default function App() {
     if (!pairCode.trim()) return Alert.alert("Pairing code required", "Enter a one-time code from the dashboard.");
     setBusy(true);
     try {
-      const nextCredentials = await pairDevice(API_URL, pairCode.trim());
+      const nextCredentials = await pairDevice(API_URL, pairCode.trim(), deviceName.trim() || "Anntel Android");
       await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(nextCredentials));
       setCredentials(nextCredentials);
       setStatus("Connected · waiting for approved messages");
@@ -126,6 +126,7 @@ export default function App() {
     </View>
     {!credentials ? <View style={styles.card}>
       <Text style={styles.heading}>Pair your device</Text><Text style={styles.copy}>Generate a one-time pairing code in your dashboard, then enter it here.</Text>
+      <TextInput value={deviceName} onChangeText={setDeviceName} placeholder="Device name" autoCapitalize="words" style={styles.input} />
       <TextInput value={pairCode} onChangeText={setPairCode} placeholder="One-time pairing code" autoCapitalize="characters" autoCorrect={false} style={styles.input} />
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connect device</Text>}</TouchableOpacity>
     </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue. Polling currently runs while the app is open.</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text>Disconnect this phone</Text></TouchableOpacity></View>}
