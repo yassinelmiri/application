@@ -35,7 +35,7 @@ export default function App() {
         const saved = JSON.parse(value) as DeviceCredentials;
         if (saved.deviceId && saved.accessToken && saved.expiresAt && new Date(saved.expiresAt).getTime() > Date.now()) {
           setCredentials(saved);
-          void AnntelSms.startQueueServiceAsync().catch(() => setStatus("Connected · background service unavailable; keep app open"));
+          void AnntelSms.requestNotificationPermissionAsync().catch(() => ({ granted: false })).then(() => AnntelSms.startQueueServiceAsync()).catch(() => setStatus("Connected · background service unavailable; keep app open"));
           setStatus("Connected · secure device credentials restored");
         } else {
           void SecureStore.deleteItemAsync(CREDENTIALS_KEY);
@@ -60,7 +60,7 @@ export default function App() {
       const nextCredentials = await pairDevice(API_URL, pairCode.trim(), deviceName.trim() || "Anntel Android");
       await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(nextCredentials));
       setCredentials(nextCredentials);
-      try { await AnntelSms.startQueueServiceAsync(); } catch { setStatus("Connected · background service unavailable; keep app open"); }
+      try { await AnntelSms.requestNotificationPermissionAsync(); await AnntelSms.startQueueServiceAsync(); } catch { setStatus("Connected · background service unavailable; keep app open"); }
       setStatus("Connected · waiting for approved messages");
       setPairCode("");
     } catch (e) {
@@ -161,9 +161,9 @@ export default function App() {
       <TextInput value={deviceName} onChangeText={setDeviceName} placeholder="Nom de l'appareil" placeholderTextColor="#9b938a" autoCapitalize="words" style={styles.input} />
       <TextInput value={pairCode} onChangeText={setPairCode} placeholder="Code d'association" placeholderTextColor="#9b938a" autoCapitalize="characters" autoCorrect={false} style={styles.input} />
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connecter le téléphone</Text>}</TouchableOpacity></> :
-      <><Text style={styles.heading}>Appareil associé</Text><Text style={styles.copy}>Le téléphone vérifie la file de campagnes toutes les 5 secondes tant que l'application reste ouverte.</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text style={styles.secondaryText}>Déconnecter cet appareil</Text></TouchableOpacity></>}
+      <><Text style={styles.heading}>Appareil associé</Text><Text style={styles.copy}>Le téléphone vérifie la file de campagnes toutes les 5 secondes. Le service Android tente de maintenir le processus actif en arrière-plan.</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text style={styles.secondaryText}>Déconnecter cet appareil</Text></TouchableOpacity></>}
     </View>
-    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Le service Android maintient le processus actif en arrière-plan. Android peut toutefois arrêter le service après un Force Stop, une restriction batterie ou selon le fabricant; rouvrez l’application pour reprendre.</Text></View>
+    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Le service Android et son notification permanente aident à maintenir le processus actif en arrière-plan, sans garantie contre les restrictions du fabricant ou un arrêt forcé. Android peut toutefois arrêter le service après un Force Stop, une restriction batterie ou selon le fabricant; rouvrez l’application pour reprendre.</Text></View>
     <View style={styles.info}><Text style={styles.infoTitle}>Protection des destinataires</Text><Text style={styles.infoCopy}>Envoi uniquement aux contacts avec consentement SMS explicite. Le serveur doit revérifier le consentement et les désinscriptions STOP avant chaque attribution.</Text></View>
     <Text style={styles.footer}>G-Marketing · Anntel Marketing · Version privée Android</Text>
   </ScrollView></SafeAreaView>;
