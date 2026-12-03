@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import AnntelSms from "./modules/anntel-sms";
 import { pairDevice, claimNextMessage, reportMessageStatus, type DeviceCredentials } from "./src/api";
 
-const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
 
 function isValidPhone(value: string): boolean {
