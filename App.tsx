@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import AnntelSms from "./modules/anntel-sms";
@@ -12,6 +13,23 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Not connected");
   const [sent, setSent] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    SecureStore.getItemAsync("anntel_sms_device_credentials").then(value => {
+      if (!active || !value) return;
+      try {
+        const saved = JSON.parse(value) as DeviceCredentials;
+        if (saved.deviceId && saved.accessToken && saved.expiresAt && new Date(saved.expiresAt).getTime() > Date.now()) {
+          setCredentials(saved);
+          setStatus("Connected · secure device credentials restored");
+        } else {
+          void SecureStore.deleteItemAsync("anntel_sms_device_credentials");
+        }
+      } catch { void SecureStore.deleteItemAsync("anntel_sms_device_credentials"); }
+    }).catch(() => setStatus("Secure credential storage unavailable"));
+    return () => { active = false; };
+  }, []);
 
   async function connect() {
     if (!API_URL) return Alert.alert("Backend not configured", "Set EXPO_PUBLIC_API_URL first.");
