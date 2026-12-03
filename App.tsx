@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
@@ -21,10 +21,11 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Not connected");
   const [stats, setStats] = useState({ sent: 0, failed: 0, rejected: 0 });
+  const statsRef = useRef(stats);
   const [serverOnline, setServerOnline] = useState(false);
 
-  useEffect(() => { SecureStore.getItemAsync(STATS_KEY).then(raw => { if (raw) { const parsed = JSON.parse(raw); setStats({ sent: Number(parsed.sent)||0, failed: Number(parsed.failed)||0, rejected: Number(parsed.rejected)||0 }); } }).catch(() => {}); }, []);
-  async function recordStat(kind: "sent" | "failed" | "rejected") { setStats(previous => { const next = { ...previous, [kind]: previous[kind] + 1 }; void SecureStore.setItemAsync(STATS_KEY, JSON.stringify(next)); return next; }); }
+  useEffect(() => { SecureStore.getItemAsync(STATS_KEY).then(raw => { if (raw) { const parsed = JSON.parse(raw); const restored = { sent: Number(parsed.sent)||0, failed: Number(parsed.failed)||0, rejected: Number(parsed.rejected)||0 }; statsRef.current = restored; setStats(restored); } }).catch(() => {}); }, []);
+  async function recordStat(kind: "sent" | "failed" | "rejected") { const next = { ...statsRef.current, [kind]: statsRef.current[kind] + 1 }; statsRef.current = next; setStats(next); await SecureStore.setItemAsync(STATS_KEY, JSON.stringify(next)); }
 
   useEffect(() => {
     let active = true;
@@ -34,6 +35,7 @@ export default function App() {
         const saved = JSON.parse(value) as DeviceCredentials;
         if (saved.deviceId && saved.accessToken && saved.expiresAt && new Date(saved.expiresAt).getTime() > Date.now()) {
           setCredentials(saved);
+          void AnntelSms.startQueueServiceAsync().catch(() => setStatus("Connected · background service unavailable; keep app open"));
           setStatus("Connected · secure device credentials restored");
         } else {
           void SecureStore.deleteItemAsync(CREDENTIALS_KEY);
@@ -58,6 +60,7 @@ export default function App() {
       const nextCredentials = await pairDevice(API_URL, pairCode.trim(), deviceName.trim() || "Anntel Android");
       await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(nextCredentials));
       setCredentials(nextCredentials);
+      try { await AnntelSms.startQueueServiceAsync(); } catch { setStatus("Connected · background service unavailable; keep app open"); }
       setStatus("Connected · waiting for approved messages");
       setPairCode("");
     } catch (e) {
@@ -69,6 +72,7 @@ export default function App() {
     setBusy(true);
     try {
       await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+      try { await AnntelSms.stopQueueServiceAsync(); } catch { /* Continue clearing local credentials. */ }
       setCredentials(null);
       setStatus("Disconnected · revoke this device in the dashboard to invalidate its token");
     } catch {
@@ -84,6 +88,7 @@ export default function App() {
       try {
         if (new Date(credentials.expiresAt).getTime() <= Date.now()) {
           await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+          try { await AnntelSms.stopQueueServiceAsync(); } catch { /* Service may already be stopped. */ }
           if (!stopped) {
             setCredentials(null);
             setStatus("Device session expired · pair again");
@@ -158,7 +163,7 @@ export default function App() {
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connecter le téléphone</Text>}</TouchableOpacity></> :
       <><Text style={styles.heading}>Appareil associé</Text><Text style={styles.copy}>Le téléphone vérifie la file de campagnes toutes les 5 secondes tant que l'application reste ouverte.</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text style={styles.secondaryText}>Déconnecter cet appareil</Text></TouchableOpacity></>}
     </View>
-    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Pour le moment, le traitement de la file s'arrête lorsque l'application est fermée ou mise en arrière-plan.</Text></View>
+    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Le service Android maintient le processus actif en arrière-plan. Android peut toutefois arrêter le service après un Force Stop, une restriction batterie ou selon le fabricant; rouvrez l’application pour reprendre.</Text></View>
     <View style={styles.info}><Text style={styles.infoTitle}>Protection des destinataires</Text><Text style={styles.infoCopy}>Envoi uniquement aux contacts avec consentement SMS explicite. Le serveur doit revérifier le consentement et les désinscriptions STOP avant chaque attribution.</Text></View>
     <Text style={styles.footer}>G-Marketing · Anntel Marketing · Version privée Android</Text>
   </ScrollView></SafeAreaView>;
