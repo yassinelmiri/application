@@ -39,13 +39,13 @@ jobs:
         run: npx expo prebuild --platform android --no-install
       - name: Use the preinstalled JDK without toolchain auto-download
         run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
-      - name: Compile standalone release APK
+      - name: Compile signed standalone release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
-      - name: Upload standalone release APK
+      - name: Upload signed standalone APK
         uses: actions/upload-artifact@v5
         with:
           name: anntel-sms-release-apk
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
