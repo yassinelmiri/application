@@ -14,6 +14,7 @@ function isValidPhone(value: string): boolean {
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
+  const [deviceName, setDeviceName] = useState("Anntel Android");
   const [credentials, setCredentials] = useState<DeviceCredentials | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Not connected");
