@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Contract between Anntel Marketing backend and private Android SMS devices. Device pairing codes expire after 10 minutes; device tokens expire after 90 days.
 servers:
-  - url: https://YOUR-API-HOST
+  - url: https://marketing.anntel.fr
 paths:
   /api/mobile/pair:
     post:
