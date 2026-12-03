@@ -38,7 +38,7 @@ class AnntelQueueService : Service() {
       )
     }
     val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(applicationInfo.icon)
+      .setSmallIcon(android.R.drawable.stat_notify_sync)
       .setContentTitle("G-Marketing actif")
       .setContentText("Connexion au serveur et surveillance de la file SMS")
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -48,7 +48,7 @@ class AnntelQueueService : Service() {
       .setContentIntent(pendingIntent)
       .build()
 
-    if (Build.VERSION.SDK_INT >= 29) {
+    if (Build.VERSION.SDK_INT >= 34) {
       startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     } else {
       startForeground(NOTIFICATION_ID, notification)
