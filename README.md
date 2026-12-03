@@ -3,29 +3,33 @@
 Private Android SMS gateway foundation for Anntel Marketing.
 
 ## Included
-- Expo SDK 58 / React Native 0.88 app scaffold.
-- Android local Expo native module using SmsManager.
-- Runtime SEND_SMS permission request.
-- Device pairing screen and queue polling client.
-- Basic opt-in field validation before sending.
+- Expo React Native application shell and internal APK profiles.
+- Local Android Expo module that submits SMS through Android's SmsManager and the phone's active/default SMS subscription.
+- Runtime SEND_SMS permission check before each send.
+- One-time device pairing UI and typed API client.
+- Foreground queue polling and status reporting.
+- Client-side validation as a secondary guard; server-side consent enforcement remains mandatory.
 
 ## Backend API contract still required
 The dashboard/backend must implement:
 1. POST /api/mobile/pair with { pairingCode }; return { deviceId, accessToken }. Pairing codes must be one-time, short-lived and rate-limited.
-2. POST /api/mobile/queue/claim with { deviceId }; return one job { id, phoneE164, body, optIn: true } or null.
+2. POST /api/mobile/queue/claim with { deviceId }; return one job { id, phoneE164, body, optIn: true } or HTTP 204 when empty.
 3. POST /api/mobile/messages/:id/status with { deviceId, status, detail }.
 
 The server must authenticate the device, bind it to its tenant, atomically lease queue jobs, enforce current recorded consent, STOP/unsubscribe suppression, campaign/device/recipient rate limits and idempotency. Never rely on a client opt-in flag as the only consent check.
 
 ## Configure and build
-1. Copy .env.example to .env and set EXPO_PUBLIC_API_URL to the actual API origin. The dashboard URL is not necessarily an API endpoint.
+1. Copy .env.example to .env and set EXPO_PUBLIC_API_URL to the actual HTTPS API origin. The dashboard URL is not necessarily the API endpoint.
 2. Run npm install.
-3. Run npx expo install --fix and npx expo-doctor to align SDK package versions.
+3. Run npx expo install --fix and npx expo-doctor to align dependencies with the installed Expo SDK.
 4. Run npx expo prebuild --platform android.
 5. Build with npx expo run:android or configure EAS and run eas build --platform android --profile preview.
 
-## Not production complete yet
-- Pairing token is held in memory only; encrypted persistence and token rotation are still required.
-- Background WorkManager polling, SIM selection, delivery receipts, retries, audit logs and server endpoints are not implemented.
-- Native send result means Android accepted the request, not that the carrier delivered the SMS.
-- Android/carrier/SIM policies can affect SMS sending. Follow applicable privacy and telecom rules.
+## Known limitations — not production ready
+- Device credentials are currently held in memory; encrypted persistence and server-side token revocation are still required.
+- Disconnecting the screen does not revoke the server-side device token.
+- Polling runs only while the app is open; WorkManager/foreground-service behavior is not implemented.
+- The app uses the Android default SMS subscription; dual-SIM selection is not implemented.
+- No sent/delivery broadcast receivers, durable outbox or safe retry strategy yet.
+- Native send success means Android accepted the request, not that the carrier delivered the SMS.
+- No real backend endpoints are implemented in this repository. Do not send campaigns until the website integration and physical-device tests are complete.
