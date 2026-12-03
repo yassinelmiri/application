@@ -32,7 +32,16 @@ export async function claimNextMessage(baseUrl: string, device: DeviceCredential
   });
   if (result === undefined || result === null) return null;
   if (typeof result !== "object" || Array.isArray(result)) throw new Error("Invalid queue response");
-  return result;
+  const raw = result as unknown as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !raw.id.trim()) throw new Error("Invalid queue job: missing message ID");
+  // Normalize malformed fields so the app rejects the job instead of attempting an unsafe send.
+  return {
+    id: raw.id,
+    phoneE164: typeof raw.phoneE164 === "string" ? raw.phoneE164 : "",
+    body: typeof raw.body === "string" ? raw.body : "",
+    optIn: raw.optIn === true,
+    leaseExpiresAt: typeof raw.leaseExpiresAt === "string" ? raw.leaseExpiresAt : ""
+  };
 }
 
 export async function reportMessageStatus(
