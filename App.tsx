@@ -161,7 +161,10 @@ export default function App() {
     <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Pour le moment, le traitement de la file s'arrête lorsque l'application est fermée ou mise en arrière-plan.</Text></View>
     <View style={styles.info}><Text style={styles.infoTitle}>Protection des destinataires</Text><Text style={styles.infoCopy}>Envoi uniquement aux contacts avec consentement SMS explicite. Le serveur doit revérifier le consentement et les désinscriptions STOP avant chaque attribution.</Text></View>
     <Text style={styles.footer}>G-Marketing · Anntel Marketing · Version privée Android</Text>
-  </ScrollView></SafeAreaView>;const styles = StyleSheet.create({
+  </ScrollView></SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
   safe:{flex:1,backgroundColor:"#15100d"}, page:{padding:20,paddingTop:24,paddingBottom:36,gap:16},
   brand:{alignItems:"center",paddingVertical:10,gap:3},logo:{width:164,height:114},brandName:{color:"#fff",fontSize:22,fontWeight:"900",letterSpacing:1.5},brandSub:{color:"#f28a16",fontSize:10,fontWeight:"800",letterSpacing:2},
   topline:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},title:{fontSize:25,fontWeight:"900",color:"#fff"},subtitle:{color:"#b7a99f",fontSize:13,lineHeight:20,marginTop:-10},
