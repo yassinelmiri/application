@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import AnntelSms from "./modules/anntel-sms";
 import { pairDevice, claimNextMessage, reportMessageStatus, type DeviceCredentials } from "./src/api";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "";
+const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
@@ -34,17 +34,23 @@ export default function App() {
       try {
         const job = await claimNextMessage(API_URL, credentials);
         if (job && !stopped) {
-          if (!job.optIn || !job.id || !job.phoneE164 || !job.body) {
-            await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Missing opt-in or fields");
+          if (!job.id) {
+            setStatus("Queue error · job has no message ID");
+          } else if (job.optIn !== true || !job.phoneE164 || !job.body?.trim()) {
+            await reportMessageStatus(API_URL, credentials, job.id, "rejected", "Missing required fields or explicit opt-in");
+            setStatus("Connected · invalid or non-consented job rejected");
           } else {
             try {
-              await AnntelSms.requestPermissionAsync();
+              const permission = await AnntelSms.requestPermissionAsync();
+              if (!permission.granted) throw new Error("SMS permission was not granted in Android settings.");
               const result = await AnntelSms.sendSmsAsync(job.phoneE164, job.body);
               await reportMessageStatus(API_URL, credentials, job.id, "submitted", result);
               setSent(v => v + 1);
               setStatus("Connected · message submitted to Android");
             } catch (e) {
-              await reportMessageStatus(API_URL, credentials, job.id, "failed", e instanceof Error ? e.message : "SMS failed");
+              const detail = e instanceof Error ? e.message : "SMS failed";
+              try { await reportMessageStatus(API_URL, credentials, job.id, "failed", detail); }
+              catch { setStatus("Connected · SMS result could not be reported to server"); }
               setStatus("Connected · last message failed");
             }
           }
@@ -65,10 +71,10 @@ export default function App() {
     </View>
     {!credentials ? <View style={styles.card}>
       <Text style={styles.heading}>Pair your device</Text><Text style={styles.copy}>Generate a one-time pairing code in your dashboard, then enter it here.</Text>
-      <TextInput value={pairCode} onChangeText={setPairCode} placeholder="One-time pairing code" autoCapitalize="characters" style={styles.input} />
+      <TextInput value={pairCode} onChangeText={setPairCode} placeholder="One-time pairing code" autoCapitalize="characters" autoCorrect={false} style={styles.input} />
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connect device</Text>}</TouchableOpacity>
-    </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue.</Text><TouchableOpacity style={styles.secondary} onPress={() => { setCredentials(null); setStatus("Disconnected"); }}><Text>Disconnect session</Text></TouchableOpacity></View>}
-    <View style={styles.notice}><Text style={styles.noticeTitle}>Consent & safety</Text><Text style={styles.noticeCopy}>Send only to recipients with documented opt-in. Respect STOP/unsubscribe requests, server-side suppression lists, rate limits and applicable telecom laws.</Text></View>
+    </View> : <View style={styles.card}><Text style={styles.heading}>Device paired</Text><Text style={styles.copy}>This phone is checking the server queue. Polling currently runs while the app is open.</Text><TouchableOpacity style={styles.secondary} onPress={() => { setCredentials(null); setStatus("Disconnected · device token remains valid until revoked"); }}><Text>Disconnect session</Text></TouchableOpacity></View>}
+    <View style={styles.notice}><Text style={styles.noticeTitle}>Consent & safety</Text><Text style={styles.noticeCopy}>Send only to recipients with documented opt-in. The server must verify consent and STOP/unsubscribe suppression before leasing every message. This app's opt-in check is an additional safeguard, not the source of consent.</Text></View>
     <Text style={styles.footer}>Private Android build · Anntel</Text>
   </ScrollView></SafeAreaView>;
 }
