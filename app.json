@@ -1,0 +1,1 @@
+{"expo":{"name":"Anntel SMS","slug":"anntel-sms","scheme":"anntelsms","version":"1.0.0","orientation":"portrait","userInterfaceStyle":"light","newArchEnabled":true,"android":{"package":"fr.anntel.sms","permissions":["android.permission.SEND_SMS"],"allowBackup":false},"plugins":["expo-dev-client"]}}
