@@ -18,6 +18,8 @@ paths:
               required: [pairingCode]
               properties:
                 pairingCode: { type: string }
+                deviceName: { type: string, maxLength: 80 }
+                appVersion: { type: string, maxLength: 32 }
       responses:
         '200':
           description: Device paired
@@ -47,7 +49,7 @@ paths:
                 deviceId: { type: string }
       responses:
         '200':
-          description: A leased job
+          description: A leased job; app sends via SmsManager and waits for Android sent result
           content:
             application/json:
               schema:
