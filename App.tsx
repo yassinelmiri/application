@@ -71,8 +71,15 @@ export default function App() {
       return;
     }
     let active = true;
-    void AnntelSms.requestNotificationPermissionAsync().then(() => {
-      if (active) return AnntelSms.startQueueServiceAsync();
+    void AnntelSms.requestNotificationPermissionAsync().then(permission => {
+      if (!active) return;
+      if (!permission.granted) {
+        setBackgroundEnabled(false);
+        void SecureStore.setItemAsync(BACKGROUND_KEY, "no");
+        setStatus("Notifications denied · background mode disabled");
+        return;
+      }
+      return AnntelSms.startQueueServiceAsync();
     }).catch(() => setStatus("Background service unavailable · keep app open"));
     return () => { active = false; };
   }, [credentials, backgroundEnabled]);
@@ -159,8 +166,6 @@ export default function App() {
           } else {
             let submittedResult: string | null = null;
             try {
-              const permission = await AnntelSms.requestPermissionAsync();
-              if (!permission.granted) throw new Error("SMS permission was not granted in Android settings.");
               submittedResult = await AnntelSms.sendSmsAsync(job.phoneE164, job.body);
             } catch (e) {
               const detail = e instanceof Error ? e.message : "SMS failed";
@@ -222,7 +227,7 @@ export default function App() {
       <TouchableOpacity style={styles.button} onPress={connect} disabled={busy}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connecter le téléphone</Text>}</TouchableOpacity></> :
       <><Text style={styles.heading}>Appareil associé</Text><Text style={styles.copy}>Vérification de la file toutes les 15 secondes lorsque l’application fonctionne. Activez le mode arrière-plan seulement si vous souhaitez garder le service Android actif.</Text><TouchableOpacity style={styles.secondary} onPress={toggleBackground}><Text style={styles.secondaryText}>{backgroundEnabled ? "Désactiver le mode arrière-plan" : "Activer le mode arrière-plan"}</Text></TouchableOpacity><Text style={styles.copy}>{backgroundEnabled ? "Mode arrière-plan activé · notification persistante affichée." : "Mode arrière-plan désactivé · consommation réduite."}</Text><TouchableOpacity style={styles.secondary} onPress={disconnect} disabled={busy}><Text style={styles.secondaryText}>Déconnecter cet appareil</Text></TouchableOpacity></>}
     </View>
-    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Le service Android et son notification permanente aident à maintenir le processus actif en arrière-plan, sans garantie contre les restrictions du fabricant ou un arrêt forcé. Android peut toutefois arrêter le service après un Force Stop, une restriction batterie ou selon le fabricant; rouvrez l’application pour reprendre.</Text></View>
+    <View style={styles.info}><Text style={styles.infoTitle}>Connexion & envoi automatique</Text><Text style={styles.infoCopy}>Les SMS partent via la carte SIM et le réseau mobile, sans Wi-Fi. Internet (Wi-Fi ou 4G) reste nécessaire pour récupérer les campagnes et synchroniser les statistiques. Le mode arrière-plan est facultatif et affiche une notification persistante lorsqu’il est activé. Android peut limiter le service selon les réglages batterie ou un arrêt forcé. Android peut toutefois arrêter le service après un Force Stop, une restriction batterie ou selon le fabricant; rouvrez l’application pour reprendre.</Text></View>
     <View style={styles.info}><Text style={styles.infoTitle}>Protection des destinataires</Text><Text style={styles.infoCopy}>Envoi uniquement aux contacts avec consentement SMS explicite. Le serveur doit revérifier le consentement et les désinscriptions STOP avant chaque attribution.</Text></View>
     <Text style={styles.footer}>G-Marketing · Anntel Marketing · Version privée Android</Text>
   </ScrollView></SafeAreaView>;
