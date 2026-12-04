@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
 /**
@@ -17,16 +16,9 @@ import androidx.core.app.NotificationCompat
  * app process important and the CPU awake while the app is not visible.
  */
 class AnntelQueueService : Service() {
-  private var wakeLock: PowerManager.WakeLock? = null
-
   override fun onCreate() {
     super.onCreate()
     createNotificationChannel()
-    val manager = getSystemService(POWER_SERVICE) as PowerManager
-    wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AnntelSms:QueueWakeLock").apply {
-      setReferenceCounted(false)
-      acquire()
-    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -59,8 +51,6 @@ class AnntelQueueService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onDestroy() {
-    try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
-    wakeLock = null
     super.onDestroy()
   }
 
