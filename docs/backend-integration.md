@@ -1,57 +1,61 @@
-# Website ↔ Android SMS gateway contract
+# Website ↔ Android connection contract
 
-The website is the control plane and PostgreSQL source of truth. The Android app is an execution device that submits approved SMS through its SIM. No SMS provider or PostgreSQL connection is used by the APK.
+The Android application is a connection-only companion for the Marketing website. It pairs one phone with a dashboard account and sends an authenticated heartbeat so the website can show whether the phone is online.
 
-## Pairing and device credentials
+**SMS sending is disabled.** The APK does not request SMS permissions, read a message queue, or send SMS. The website's individual and list forms are display/preparation interfaces only.
 
-1. An authenticated dashboard user opens **SMS → Appareils SMS** and creates a pairing code.
+## Pairing
+
+1. An authenticated administrator opens **SMS → Appareils SMS** and creates a pairing code.
 2. The code is random, single-use and expires after 10 minutes.
 3. The app exchanges it at `POST /api/mobile/pair`.
-4. The server stores only a SHA-256 hash of the device bearer token. The raw token is returned once and saved in Android Keystore through Expo SecureStore.
-5. Device tokens expire after 90 days. Revoking the device immediately invalidates the token.
+4. The backend atomically consumes the code, creates an active device and stores only a SHA-256 hash of its bearer token.
+5. The raw token and device ID are returned once and saved in Android Keystore through Expo SecureStore. The token expires after 365 days; revoking the device invalidates it immediately.
 
-Pair request: `{ "pairingCode": "...", "deviceName": "Anntel Android", "appVersion": "1.0.0" }`
+Request:
+```json
+{ "pairingCode": "one-time-code", "deviceName": "Anntel Android", "appVersion": "1.0.0" }
+```
 
-Pair response: `{ "deviceId": "uuid", "accessToken": "opaque-secret", "expiresAt": "ISO-8601" }`
+Response:
+```json
+{ "deviceId": "uuid", "accessToken": "opaque-secret", "expiresAt": "ISO-8601" }
+```
 
-## Device API
+A consumed pairing code cannot be reused. If the saved token expires or is revoked, generate a new code from the website.
 
-### POST /api/mobile/queue/claim
+## Heartbeat and connection test
+
+### POST /api/mobile/heartbeat
 Authorization: `Bearer <device-token>`
 
-The backend updates device activity and atomically leases one eligible message. It checks:
-- the device is active and belongs to the campaign owner;
-- the campaign is in progress and assigned to this device;
-- contact consent is currently granted and has a timestamp;
-- the recipient is not on the STOP/suppression list;
-- the device's configured per-minute throughput has not been reached.
+Request:
+```json
+{ "deviceId": "uuid", "appVersion": "1.0.0" }
+```
 
-Response: `{ "id": "recipient-id", "phoneE164": "+212...", "body": "...", "optIn": true, "leaseExpiresAt": "ISO-8601" }`. Empty queue returns HTTP 204.
+The backend validates the active device token and refreshes `sms_devices.last_seen_at`. The app sends this heartbeat on launch and every 30 seconds while open.
 
-A lease lasts two minutes. An expired lease is marked uncertain/failed and is not blindly retried, because the phone may have submitted the SMS just before losing connectivity. This avoids automatic duplicate messages; operators should review uncertain sends.
+Response:
+```json
+{ "connected": true, "lastSeenAt": "ISO-8601" }
+```
 
-### POST /api/mobile/messages/{id}/status
-Authorization: `Bearer <device-token>`
+The website's **Test connexion** reads `GET /api/sms/connection-test`. A device is considered online when its status is active, its token is valid, and its last heartbeat is less than two minutes old. The devices list refreshes automatically.
 
-Request: `{ "status": "submitted|failed|rejected", "detail": "optional diagnostic" }`
+## Dashboard APIs
 
-The server checks that the recipient is leased by this device, records an event and refreshes campaign counters. `submitted` means Android accepted the request; it does not mean the carrier delivered the SMS.
-
-## Dashboard API (session authenticated)
-
-- `GET /api/sms/devices`: list authorized devices and last activity.
-- `POST /api/sms/devices`: create a pairing code (action: `pairing-code`).
+- `GET /api/sms/devices`: list paired devices and online state.
+- `POST /api/sms/devices`: create a one-time pairing code.
 - `PATCH /api/sms/devices`: revoke a device.
-- `GET /api/sms/consent?listId=...`: list contacts and their consent state.
-- `POST /api/sms/consent`: grant, revoke or record STOP with source and proof.
-- `GET /api/sms/campaigns`: list campaigns and counters.
-- `POST /api/sms/campaigns`: create a campaign from a list and an owned Android device. Only contacts with active consent and no suppression are inserted.
-- `PATCH /api/sms/campaigns`: start, pause, resume or stop a campaign.
+- `GET /api/sms/connection-test`: test server reachability and most recent device heartbeat.
 
-All dashboard mutations use the existing session authentication, SMS permission and same-origin checks. Mobile routes use device bearer authentication. PostgreSQL connection details are never returned to the app.
+Legacy SMS send, queue-claim and message-status endpoints return HTTP 410 and do not access removed SMS tables.
 
-## Current release boundary
+## Security and release notes
 
-- Foreground polling works while the Android app is open.
-- WorkManager/foreground-service background execution, Android sent/delivery broadcast receivers, dual-SIM selection and automatic inbound STOP detection still need implementation and physical-device testing.
-- Use HTTPS only. Test with a real SIM and explicitly opted-in test contacts before live campaigns.
+- HTTPS is required outside local development.
+- Database credentials are never included in the APK.
+- Device tokens are stored in SecureStore / Android Keystore.
+- Only `sms_devices` and `sms_pairing_codes` are retained for this connection feature.
+- The app must be rebuilt and reinstalled on the phone to receive these changes; a backend deployment alone does not update an installed APK.
