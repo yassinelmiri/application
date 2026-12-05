@@ -108,8 +108,8 @@ export default function App() {
       await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(next));
       setCredentials(next);
       setPairCode("");
-      setOnline(true);
-      setStatus("Jumelage réussi · téléphone connecté");
+      setOnline(false);
+      setStatus("Jumelage réussi · vérification de la connexion…");
     } catch (error) {
       Alert.alert("Échec du jumelage", error instanceof Error ? error.message : "Erreur inconnue");
     } finally {
