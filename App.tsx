@@ -55,6 +55,13 @@ export default function App() {
       setOnline(true);
       setStatus("Téléphone connecté · serveur joignable");
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith("API 401:")) {
+        await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+        setCredentials(null);
+        setOnline(false);
+        setStatus("Token révoqué ou expiré · veuillez refaire le jumelage");
+        return;
+      }
       setOnline(false);
       setStatus(error instanceof Error ? error.message : "Échec de connexion au serveur");
     } finally {
@@ -82,6 +89,15 @@ export default function App() {
           setStatus("Téléphone connecté · dernière vérification réussie");
         }
       } catch (error) {
+        if (error instanceof Error && error.message.startsWith("API 401:")) {
+          await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
+          if (active) {
+            setCredentials(null);
+            setOnline(false);
+            setStatus("Token révoqué ou expiré · veuillez refaire le jumelage");
+          }
+          return;
+        }
         if (active) {
           setOnline(false);
           setStatus(error instanceof Error ? error.message : "Serveur injoignable");
