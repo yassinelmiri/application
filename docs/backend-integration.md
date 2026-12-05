@@ -9,7 +9,7 @@ The Android application is a connection-only companion for the Marketing website
 1. An authenticated administrator opens **SMS → Appareils SMS** and creates a pairing code.
 2. The code is random, single-use and expires after 10 minutes.
 3. The app exchanges it at `POST /api/mobile/pair`.
-4. The backend atomically consumes the code, creates an active device and stores only a SHA-256 hash of its bearer token.
+4. The backend atomically consumes the code, creates a pending device and stores only a SHA-256 hash of its bearer token.
 5. The raw token and device ID are returned once and saved in Android Keystore through Expo SecureStore. The token expires after 365 days; revoking the device invalidates it immediately.
 
 Request:
@@ -34,7 +34,7 @@ Request:
 { "deviceId": "uuid", "appVersion": "1.0.0" }
 ```
 
-The backend validates the active device token and refreshes `sms_devices.last_seen_at`. The app sends this heartbeat on launch and every 30 seconds while open.
+The backend validates the device token, activates a pending device on its first valid heartbeat, and refreshes `sms_devices.last_seen_at`. The app sends this heartbeat on launch and every 30 seconds while open.
 
 Response:
 ```json
