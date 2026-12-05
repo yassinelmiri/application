@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.colors.borderSoft,
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.surfaceElevated,
   },
   label: { color: "#D5A16F", fontSize: 10, fontWeight: "900", letterSpacing: 0.8 },
