@@ -24,7 +24,7 @@ Last updated: 2026-12-05
 
 ## Website/backend integration
 - [x] Pairing code is consumed atomically and cannot be reused
-- [x] Newly paired device is created with active status
+- [x] Newly paired device stays pending until its first valid heartbeat activates it
 - [x] Device token is stored as a hash and can be revoked
 - [x] Authenticated heartbeat endpoint updates device presence
 - [x] Dashboard connection test uses last heartbeat and a two-minute online window
