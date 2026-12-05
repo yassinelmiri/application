@@ -150,7 +150,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
           <View style={styles.brandMark}><Text style={styles.brandMarkText}>G</Text></View>
@@ -217,24 +217,24 @@ const styles = StyleSheet.create({
   brandName: { color: theme.colors.text, fontSize: 29, fontWeight: "900", letterSpacing: -1.1 },
   brandSub: { color: "theme.colors.textSubtle", fontSize: 11, letterSpacing: 3, marginTop: 5 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  title: { color: "#fff", fontSize: 22, fontWeight: "800", flexShrink: 1 },
+  title: { color: theme.colors.navy, fontSize: 22, fontWeight: "800", flexShrink: 1 },
   pill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
   pillOnline: { backgroundColor: "#123c35" },
   pillOffline: { backgroundColor: "#3b2c21" },
   dot: { width: 7, height: 7, borderRadius: 8, marginRight: 7 },
   dotOnline: { backgroundColor: "theme.colors.success" },
   dotOffline: { backgroundColor: "theme.colors.warning" },
-  pillText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  pillText: { color: theme.colors.navy, fontSize: 10, fontWeight: "800" },
   subtitle: { color: "theme.colors.textMuted", lineHeight: 21, marginTop: 12, marginBottom: 22 },
   card: { backgroundColor: "theme.colors.surface", borderRadius: 18, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: "theme.colors.border" },
-  cardTitle: { color: "#fff", fontSize: 17, fontWeight: "800", marginBottom: 15 },
+  cardTitle: { color: theme.colors.navy, fontSize: 17, fontWeight: "800", marginBottom: 15 },
   status: { color: "theme.colors.text", fontSize: 14, lineHeight: 21, marginBottom: 16 },
   label: { color: "theme.colors.textMuted", fontSize: 12, fontWeight: "700", marginBottom: 7, marginTop: 8 },
-  input: { backgroundColor: "theme.colors.surfaceElevated", color: "#fff", borderRadius: 10, borderWidth: 1, borderColor: "theme.colors.border", paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
+  input: { backgroundColor: "theme.colors.surfaceElevated", color: theme.colors.navy, borderRadius: 10, borderWidth: 1, borderColor: "theme.colors.border", paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
   button: { backgroundColor: "theme.colors.orange", borderRadius: 11, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, marginTop: 10 },
   secondaryButton: { backgroundColor: "theme.colors.surfaceElevated" },
   dangerButton: { backgroundColor: "theme.colors.danger" },
-  buttonText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  buttonText: { color: theme.colors.navy, fontSize: 14, fontWeight: "800" },
   meta: { color: "theme.colors.textSubtle", fontSize: 12, marginTop: 14 },
   note: { backgroundColor: "theme.colors.surfaceElevated", borderColor: "theme.colors.border", borderWidth: 1, borderRadius: 14, padding: 16, marginTop: 2 },
   noteTitle: { color: "theme.colors.orangeBright", fontSize: 13, fontWeight: "800", marginBottom: 7 },
