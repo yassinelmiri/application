@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { heartbeat, pairDevice, type DeviceCredentials } from "./src/api";
+import { theme } from "./src/theme";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
@@ -152,7 +153,8 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
-          <Text style={styles.brandName}>ANNTEL</Text>
+          <View style={styles.brandMark}><Text style={styles.brandMarkText}>G</Text></View>
+          <Text style={styles.brandName}><Text style={styles.brandAccent}>G-</Text>Marketing</Text>
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
 
@@ -206,32 +208,35 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#101827" },
+  safe: { flex: 1, backgroundColor: "theme.colors.background" },
   page: { padding: 22, paddingBottom: 42, flexGrow: 1 },
-  brand: { alignItems: "center", marginTop: 24, marginBottom: 34 },
-  brandName: { color: "#fff", fontSize: 30, fontWeight: "900", letterSpacing: 4 },
-  brandSub: { color: "#91a0b7", fontSize: 11, letterSpacing: 3, marginTop: 5 },
+  brand: { alignItems: "center", marginTop: 24, marginBottom: 34, gap: 3 },
+  brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 2, borderColor: theme.colors.orange, backgroundColor: theme.colors.orangeSoft, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  brandMarkText: { color: theme.colors.orangeBright, fontSize: 36, fontWeight: "900", lineHeight: 42 },
+  brandAccent: { color: theme.colors.orangeBright },
+  brandName: { color: theme.colors.text, fontSize: 29, fontWeight: "900", letterSpacing: -1.1 },
+  brandSub: { color: "theme.colors.textSubtle", fontSize: 11, letterSpacing: 3, marginTop: 5 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   title: { color: "#fff", fontSize: 22, fontWeight: "800", flexShrink: 1 },
   pill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
   pillOnline: { backgroundColor: "#123c35" },
   pillOffline: { backgroundColor: "#3b2c21" },
   dot: { width: 7, height: 7, borderRadius: 8, marginRight: 7 },
-  dotOnline: { backgroundColor: "#34d399" },
-  dotOffline: { backgroundColor: "#f59e0b" },
+  dotOnline: { backgroundColor: "theme.colors.success" },
+  dotOffline: { backgroundColor: "theme.colors.warning" },
   pillText: { color: "#fff", fontSize: 10, fontWeight: "800" },
-  subtitle: { color: "#aab6c8", lineHeight: 21, marginTop: 12, marginBottom: 22 },
-  card: { backgroundColor: "#1b2638", borderRadius: 18, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: "#2b3a50" },
+  subtitle: { color: "theme.colors.textMuted", lineHeight: 21, marginTop: 12, marginBottom: 22 },
+  card: { backgroundColor: "theme.colors.surface", borderRadius: 18, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: "theme.colors.border" },
   cardTitle: { color: "#fff", fontSize: 17, fontWeight: "800", marginBottom: 15 },
-  status: { color: "#d5deeb", fontSize: 14, lineHeight: 21, marginBottom: 16 },
-  label: { color: "#b9c5d6", fontSize: 12, fontWeight: "700", marginBottom: 7, marginTop: 8 },
-  input: { backgroundColor: "#111c2c", color: "#fff", borderRadius: 10, borderWidth: 1, borderColor: "#3a4a61", paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
-  button: { backgroundColor: "#6757d9", borderRadius: 11, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, marginTop: 10 },
-  secondaryButton: { backgroundColor: "#3d668f" },
-  dangerButton: { backgroundColor: "#8d3d4b" },
+  status: { color: "theme.colors.text", fontSize: 14, lineHeight: 21, marginBottom: 16 },
+  label: { color: "theme.colors.textMuted", fontSize: 12, fontWeight: "700", marginBottom: 7, marginTop: 8 },
+  input: { backgroundColor: "theme.colors.surfaceElevated", color: "#fff", borderRadius: 10, borderWidth: 1, borderColor: "theme.colors.border", paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
+  button: { backgroundColor: "theme.colors.orange", borderRadius: 11, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, marginTop: 10 },
+  secondaryButton: { backgroundColor: "theme.colors.surfaceElevated" },
+  dangerButton: { backgroundColor: "theme.colors.danger" },
   buttonText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  meta: { color: "#91a0b7", fontSize: 12, marginTop: 14 },
-  note: { backgroundColor: "#172b32", borderColor: "#28504d", borderWidth: 1, borderRadius: 14, padding: 16, marginTop: 2 },
-  noteTitle: { color: "#7ce0c2", fontSize: 13, fontWeight: "800", marginBottom: 7 },
-  noteText: { color: "#c0d5d0", fontSize: 12, lineHeight: 19 }
+  meta: { color: "theme.colors.textSubtle", fontSize: 12, marginTop: 14 },
+  note: { backgroundColor: "theme.colors.surfaceElevated", borderColor: "theme.colors.border", borderWidth: 1, borderRadius: 14, padding: 16, marginTop: 2 },
+  noteTitle: { color: "theme.colors.orangeBright", fontSize: 13, fontWeight: "800", marginBottom: 7 },
+  noteText: { color: "theme.colors.textMuted", fontSize: 12, lineHeight: 19 }
 });
