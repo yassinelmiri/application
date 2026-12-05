@@ -1,38 +1,37 @@
 # Implementation status
 
-Last updated: 2026-12-03
+Last updated: 2026-12-05
 
 ## Repository scope
 - Development is on `application` branch `app`; the default `main` branch is intentionally untouched.
 - Website/backend integration is maintained separately in `marketing` branch `chatgpt`.
-- The APK never receives database credentials and sends through the Android SIM.
+- This release is a connection-only Android companion. It does not send SMS.
 
 ## Android application
-- [x] Expo React Native application shell and private APK profiles
-- [x] Android `SEND_SMS` permission declaration and runtime permission gate
-- [x] Local Kotlin Expo module using Android `SmsManager`
-- [x] One-time device pairing client and custom device name
+- [x] Expo React Native application shell and private APK profile
+- [x] One-time pairing code exchange
 - [x] Device bearer token stored using Expo SecureStore / Android Keystore
-- [x] Expiry validation and secure local credential deletion on disconnect
-- [x] HTTPS-only pairing endpoint validation (localhost allowed for development)
-- [x] Queue validation for E.164 number, explicit opt-in and unexpired lease
-- [x] HTTP 204 handling for an empty queue
-- [x] Android per-part SMS sent-result callbacks before reporting submission
-- [x] Status reporting for submitted, failed and rejected jobs
-- [x] Expo Doctor and TypeScript CI checks
-- [x] CI generates the native Android project, compiles a debug APK and uploads it as a short-lived artifact
-- [ ] Confirm the native Android compile CI run passes with the SMS callback module
-- [ ] Physical-device testing with a real SIM and carrier
-- [x] Android foreground keep-alive service, persistent notification, partial wake lock, start/stop lifecycle
-- [ ] Validate JavaScript queue polling in background on physical devices and across vendor battery policies
-- [ ] Carrier delivery receipts and durable local outbox
-- [ ] Dual-SIM selection and compatibility testing
+- [x] Restore saved device credentials on app launch
+- [x] Expiry handling and local credential clearing on disconnect
+- [x] HTTPS-only API URL validation (localhost allowed for development)
+- [x] Authenticated heartbeat on launch and every 30 seconds while app is open
+- [x] Manual connection test
+- [x] Remove Android SMS permission declarations and native SMS sending method
+- [x] Remove queue polling and foreground queue service
+- [x] TypeScript, Expo Doctor and native Android build checks configured in CI
+- [ ] Confirm the latest Android CI run succeeds
+- [ ] Install the new APK and test pairing/heartbeat on a physical Android phone
 
 ## Website/backend integration
-- [ ] Configure the production HTTPS API origin in the private build environment
-- [ ] Verify pairing, queue leasing, status reporting and device revocation end-to-end against the deployed website
-- [ ] Verify server-side consent ledger, STOP suppression, tenant isolation and campaign rate limits with test data
-- [ ] Verify dashboard counters and audit events after a real-device test
+- [x] Pairing code is consumed atomically and cannot be reused
+- [x] Newly paired device is created with active status
+- [x] Device token is stored as a hash and can be revoked
+- [x] Authenticated heartbeat endpoint updates device presence
+- [x] Dashboard connection test uses last heartbeat and a two-minute online window
+- [x] Legacy SMS send, queue and message-status endpoints disabled (HTTP 410)
+- [x] Individual and list SMS forms retained as display-only interfaces
+- [ ] Deploy backend branch `chatgpt` to the server
+- [ ] Verify pairing and heartbeat against the deployed backend
 
 ## Release gate
-The app is not production-ready until native CI succeeds, backend integration is verified end-to-end, and physical-device SIM tests pass. Android's sent callback is not a carrier delivery receipt. Do not run live campaigns until recipient consent and STOP suppression are verified.
+The updated app must be built and installed separately from the backend deployment. Verify the website shows the device as connected after the app sends a heartbeat. No SMS send test is part of this release.
