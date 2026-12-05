@@ -153,7 +153,7 @@ export default function App() {
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
-          <View style={styles.brandMark}><Text style={styles.brandMarkText}>G</Text></View>
+          <View style={styles.brandMark}><Text style={styles.brandMarkText}>↻</Text></View>
           <Text style={styles.brandName}><Text style={styles.brandAccent}>G-</Text>Marketing</Text>
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
@@ -211,8 +211,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   page: { padding: 22, paddingBottom: 42, flexGrow: 1 },
   brand: { alignItems: "center", marginTop: 24, marginBottom: 34, gap: 3 },
-  brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 2, borderColor: theme.colors.orange, backgroundColor: theme.colors.orangeSoft, alignItems: "center", justifyContent: "center", marginBottom: 10 },
-  brandMarkText: { color: theme.colors.orangeBright, fontSize: 36, fontWeight: "900", lineHeight: 42 },
+  brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.navy, backgroundColor: theme.colors.navy, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  brandMarkText: { color: theme.colors.orange, fontSize: 44, fontWeight: "900", lineHeight: 48 },
   brandAccent: { color: theme.colors.orangeBright },
   brandName: { color: theme.colors.text, fontSize: 29, fontWeight: "900", letterSpacing: -1.1 },
   brandSub: { color: theme.colors.textSubtle, fontSize: 11, letterSpacing: 3, marginTop: 5 },
