@@ -8,9 +8,12 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "fr.anntel.sms",
-      "permissions": ["android.permission.SEND_SMS"],
+      "permissions": [],
       "allowBackup": false
     },
-    "plugins": ["expo-secure-store", "./plugins/withAnntelIcon"]
+    "plugins": [
+      "expo-secure-store",
+      "./plugins/withAnntelIcon"
+    ]
   }
 }
