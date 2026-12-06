@@ -8,7 +8,7 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "fr.anntel.sms",
-      "permissions": [],
+      "permissions": ["android.permission.SEND_SMS"],
       "allowBackup": false
     },
     "plugins": [
