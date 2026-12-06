@@ -147,17 +147,23 @@ export default function App() {
         if (!message || !active) return;
         try {
           await SmsNative.sendSms(message.to_number, message.body);
-          await reportSmsStatus(API_URL, credentials, message.id, "sent");
-          if (active) setStatus("SMS transmis au service SMS du téléphone · " + message.to_number);
         } catch (error) {
           const reason = error instanceof Error ? error.message : "Échec de l’envoi SMS";
           try {
             await reportSmsStatus(API_URL, credentials, message.id, "failed", reason);
           } catch {
-            if (active) setStatus("Échec SMS et mise à jour du serveur impossible · " + message.to_number);
+            if (active) setStatus("Échec SMS · mise à jour du serveur impossible · " + message.to_number);
             return;
           }
           if (active) setStatus("Échec d’envoi SMS · " + message.to_number + " · " + reason);
+          return;
+        }
+
+        try {
+          await reportSmsStatus(API_URL, credentials, message.id, "sent");
+          if (active) setStatus("SMS transmis au service SMS du téléphone · " + message.to_number);
+        } catch {
+          if (active) setStatus("SMS transmis au téléphone, mais statut non confirmé par le serveur · " + message.to_number);
         }
       } catch (error) {
         if (active) setStatus(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
