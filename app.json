@@ -1,1 +1,19 @@
-{"expo":{"name":"G-Marketing","slug":"anntel-sms","scheme":"anntelsms","version":"1.0.0","orientation":"portrait","userInterfaceStyle":"dark","android":{"package":"fr.anntel.sms","permissions":["android.permission.SEND_SMS"],"allowBackup":false},"plugins":["expo-dev-client","expo-secure-store"]}}
+{
+  "expo": {
+    "name": "G-Marketing",
+    "slug": "anntel-sms",
+    "scheme": "anntelsms",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "fr.anntel.sms",
+      "permissions": ["android.permission.SEND_SMS"],
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      "./plugins/withAnntelIcon"
+    ]
+  }
+}

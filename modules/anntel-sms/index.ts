@@ -1,3 +1,7 @@
 import { requireNativeModule } from "expo-modules-core";
-type NativeSms = { requestPermissionAsync(): Promise<{ granted: boolean }>; sendSmsAsync(phoneNumber: string, message: string): Promise<string> };
-export default requireNativeModule<NativeSms>("AnntelSms");
+
+type AnntelSmsModuleType = {
+  sendSms(phoneNumber: string, message: string): Promise<void>;
+};
+
+export default requireNativeModule<AnntelSmsModuleType>("AnntelSms");

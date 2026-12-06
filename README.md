@@ -1,18 +1,21 @@
-# Anntel SMS Android
+# Anntel Android SMS Gateway
 
-Private Android SIM gateway for the Anntel Marketing dashboard.
+Private Android companion app for the Anntel Marketing dashboard.
 
-## Implemented
+## Current scope
+
 - Expo SDK 58 / React Native 0.88 application.
-- Native Android SMS module using `SmsManager` and the device's default SMS SIM.
-- Runtime `SEND_SMS` permission check.
-- One-time device pairing with a custom device name.
-- 90-day device bearer token stored with Expo SecureStore / Android Keystore.
-- Foreground queue polling, E.164 / lease / explicit-opt-in checks and status reporting.
-- Native send-result callback: the app waits for Android's per-part SMS sent result before reporting `submitted`. This is not a delivery receipt.
-- Website/backend endpoints are documented in `docs/backend-integration.md` and maintained in `yassinelmiri/marketing`, branch `chatgpt`.
+- One-time device pairing and bearer token stored using Expo SecureStore / Android Keystore.
+- Authenticated heartbeat every 30 seconds while the app is open.
+- Android runtime `SEND_SMS` permission.
+- Native Kotlin module submits individual and multipart SMS through the phone's default SIM.
+- Polls the Marketing website queue every five seconds while the app is open.
+- Reports whether Android accepted or rejected the native send request.
+
+The website/backend integration is maintained in `yassinelmiri/marketing`, branch `chatgpt`.
 
 ## Configure and build
+
 1. Copy `.env.example` to `.env`.
 2. Set `EXPO_PUBLIC_API_URL` to the deployed Marketing API origin (HTTPS), not a PostgreSQL address.
 3. Run `npm install`.
@@ -20,12 +23,11 @@ Private Android SIM gateway for the Anntel Marketing dashboard.
 5. Run `npx expo prebuild --platform android`.
 6. Build a private APK with the EAS preview profile or `npx expo run:android`.
 
-The pairing token is not a database credential. PostgreSQL credentials remain exclusively on the website server.
+## Operational notes
 
-## Operational limits before production
-- Queue polling currently runs while the app process is active; reliable background execution using a foreground service still needs implementation and testing.
-- Android send-result callbacks report whether the SMS parts were accepted by the telephony stack/network. Carrier delivery receipts are not implemented.
-- Dual-SIM selection is not implemented; Android's default SMS SIM is used.
-- If the phone loses connectivity after Android sends an SMS but before it reports the result, the server marks the expired lease uncertain rather than automatically resending and risking duplicates.
-- STOP can be recorded from the dashboard consent panel. Automatic inbound STOP detection requires a separately designed inbound-SMS receiver flow.
-- Test on a physical Android phone with a real SIM and explicitly opted-in test numbers before any live campaign. Follow destination-country telecom, privacy and marketing rules.
+- Keep the app open while messages are being sent. Background queue processing is not implemented.
+- The app uses the phone's default SMS SIM/subscription.
+- Grant the Android SMS permission when prompted.
+- The website database migration `20261206180000_restore_sms_queue.sql` must be applied before queue sending works.
+- The backend must be deployed and the APK rebuilt/reinstalled after these branch changes.
+- A backend `sent` status means the Android SMS service accepted the send request; it does not confirm recipient delivery.

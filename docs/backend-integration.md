@@ -1,57 +1,58 @@
 # Website ↔ Android SMS gateway contract
 
-The website is the control plane and PostgreSQL source of truth. The Android app is an execution device that submits approved SMS through its SIM. No SMS provider or PostgreSQL connection is used by the APK.
+The Android application pairs one phone with a Marketing dashboard account. While the app is open and SMS permission is granted, it polls the website queue and submits queued messages through the phone's default SIM.
 
-## Pairing and device credentials
+## Pairing
 
-1. An authenticated dashboard user opens **SMS → Appareils SMS** and creates a pairing code.
+1. An authenticated administrator opens **SMS → Appareils SMS** and creates a pairing code.
 2. The code is random, single-use and expires after 10 minutes.
 3. The app exchanges it at `POST /api/mobile/pair`.
-4. The server stores only a SHA-256 hash of the device bearer token. The raw token is returned once and saved in Android Keystore through Expo SecureStore.
-5. Device tokens expire after 90 days. Revoking the device immediately invalidates the token.
+4. The backend atomically consumes the code, creates a pending device and stores only a hash of its bearer token.
+5. The raw token and device ID are returned once and saved using Expo SecureStore. The token expires after 365 days; revoking the device invalidates it.
 
-Pair request: `{ "pairingCode": "...", "deviceName": "Anntel Android", "appVersion": "1.0.0" }`
+## Queue and sending
 
-Pair response: `{ "deviceId": "uuid", "accessToken": "opaque-secret", "expiresAt": "ISO-8601" }`
+### Website enqueue
 
-## Device API
+The existing authenticated `POST /api/sms/send` route adds an individual message to `sms_messages`, or creates a campaign in `sms_campaigns` and adds each contact's message to the queue.
 
-### POST /api/mobile/queue/claim
+### Android queue claim
+
+`POST /api/mobile/queue/claim`
+
 Authorization: `Bearer <device-token>`
 
-The backend updates device activity and atomically leases one eligible message. It checks:
-- the device is active and belongs to the campaign owner;
-- the campaign is in progress and assigned to this device;
-- contact consent is currently granted and has a timestamp;
-- the recipient is not on the STOP/suppression list;
-- the device's configured per-minute throughput has not been reached.
+Returns one message for the paired user's account, or `{ "message": null }` when the queue is empty. The app checks every five seconds while open.
 
-Response: `{ "id": "recipient-id", "phoneE164": "+212...", "body": "...", "optIn": true, "leaseExpiresAt": "ISO-8601" }`. Empty queue returns HTTP 204.
+### Android SIM send
 
-A lease lasts two minutes. An expired lease is marked uncertain/failed and is not blindly retried, because the phone may have submitted the SMS just before losing connectivity. This avoids automatic duplicate messages; operators should review uncertain sends.
+The app requests Android's `SEND_SMS` runtime permission. After permission is granted, the native `AnntelSms` module submits each message using Android `SmsManager`, including multipart messages.
 
-### POST /api/mobile/messages/{id}/status
+### Status
+
+`POST /api/mobile/messages/{id}/status`
+
 Authorization: `Bearer <device-token>`
 
-Request: `{ "status": "submitted|failed|rejected", "detail": "optional diagnostic" }`
+The app reports `sent` after the Android SMS service accepts the send request, or `failed` if the native call throws. **The `sent` state is not a delivery receipt and does not prove that the recipient received the SMS.**
 
-The server checks that the recipient is leased by this device, records an event and refreshes campaign counters. `submitted` means Android accepted the request; it does not mean the carrier delivered the SMS.
+## Heartbeat and connection test
 
-## Dashboard API (session authenticated)
+`POST /api/mobile/heartbeat` validates the token and refreshes `sms_devices.last_seen_at`. The app sends a heartbeat on launch and every 30 seconds while open. The dashboard connection test considers a device online when its last heartbeat is less than two minutes old.
 
-- `GET /api/sms/devices`: list authorized devices and last activity.
-- `POST /api/sms/devices`: create a pairing code (action: `pairing-code`).
+## Dashboard APIs
+
+- `GET /api/sms/devices`: list paired devices and online state.
+- `POST /api/sms/devices`: create a one-time pairing code.
 - `PATCH /api/sms/devices`: revoke a device.
-- `GET /api/sms/consent?listId=...`: list contacts and their consent state.
-- `POST /api/sms/consent`: grant, revoke or record STOP with source and proof.
-- `GET /api/sms/campaigns`: list campaigns and counters.
-- `POST /api/sms/campaigns`: create a campaign from a list and an owned Android device. Only contacts with active consent and no suppression are inserted.
-- `PATCH /api/sms/campaigns`: start, pause, resume or stop a campaign.
+- `GET /api/sms/connection-test`: test server reachability and the most recent device heartbeat.
+- `GET /api/sms/stats`: queue totals for sent, pending and failed messages.
 
-All dashboard mutations use the existing session authentication, SMS permission and same-origin checks. Mobile routes use device bearer authentication. PostgreSQL connection details are never returned to the app.
+## Operational limits
 
-## Current release boundary
-
-- Foreground polling works while the Android app is open.
-- WorkManager/foreground-service background execution, Android sent/delivery broadcast receivers, dual-SIM selection and automatic inbound STOP detection still need implementation and physical-device testing.
-- Use HTTPS only. Test with a real SIM and explicitly opted-in test contacts before live campaigns.
+- The app must remain open for queue polling. Background sending is not implemented.
+- The app uses the phone's default SMS SIM/subscription.
+- Android permission denial prevents sending.
+- A native send request accepted by Android is counted as `sent`; carrier delivery is not confirmed.
+- The SMS queue migration must be applied to the Marketing database before deploying the backend.
+- The Android APK must be rebuilt and reinstalled to include the native SMS module and permission.
