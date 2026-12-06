@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, PermissionsAndroid, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
 import SmsNative from "./modules/anntel-sms";
@@ -222,7 +222,7 @@ export default function App() {
             <Text style={styles.pillText}>{online ? "CONNECTÉ" : "HORS LIGNE"}</Text>
           </View>
         </View>
-        <Text style={styles.subtitle}>Cette application sert uniquement à jumeler le téléphone et vérifier sa connexion avec le serveur.</Text>
+        <Text style={styles.subtitle}>Jumelage du téléphone Android et envoi des SMS en attente via la carte SIM.</Text>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>État de la connexion</Text>
