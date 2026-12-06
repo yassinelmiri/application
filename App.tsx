@@ -19,6 +19,9 @@ export default function App() {
   const [status, setStatus] = useState("Téléphone non connecté");
 
   useEffect(() => {
+    if (Platform.OS === "android") {
+      PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS).then(setSmsPermission).catch(() => setSmsPermission(false));
+    }
     let mounted = true;
     SecureStore.getItemAsync(CREDENTIALS_KEY).then(raw => {
       if (!mounted || !raw) return;
@@ -167,7 +170,8 @@ export default function App() {
     const timer = setInterval(() => { void processQueue(); }, 5000);
     return () => { active = false; clearInterval(timer); };
   }, [credentials, smsPermission]);
-\n  async function connect() {
+
+  async function connect() {
     if (!/^https:\/\//i.test(API_URL) && !/^http:\/\/localhost(:\d+)?$/i.test(API_URL)) {
       Alert.alert("URL API invalide", "Utilisez une adresse HTTPS pour jumeler le téléphone.");
       return;
