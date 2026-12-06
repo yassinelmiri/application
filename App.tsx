@@ -236,7 +236,14 @@ export default function App() {
           </TouchableOpacity>
           {credentials ? (
             <>
-              <Text style={styles.meta}>Appareil jumelé · {credentials.deviceId.slice(0, 8)}…</Text>\n              {!smsPermission ? (\n                <TouchableOpacity style={styles.button} onPress={() => void enableSmsPermission()} disabled={busy}>\n                  <Text style={styles.buttonText}>Autoriser l’envoi SMS</Text>\n                </TouchableOpacity>\n              ) : (\n                <Text style={styles.meta}>Autorisation SMS active · file vérifiée toutes les 5 secondes</Text>\n              )}
+              <Text style={styles.meta}>Appareil jumelé · {credentials.deviceId.slice(0, 8)}…</Text>
+              {!smsPermission ? (
+                <TouchableOpacity style={styles.button} onPress={() => void enableSmsPermission()} disabled={busy}>
+                  <Text style={styles.buttonText}>Autoriser l’envoi SMS</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.meta}>Autorisation SMS active · file vérifiée toutes les 5 secondes</Text>
+              )}
               <TouchableOpacity style={[styles.button, styles.dangerButton]} onPress={() => void disconnect()} disabled={busy}>
                 <Text style={styles.buttonText}>Déconnecter ce téléphone</Text>
               </TouchableOpacity>
@@ -260,8 +267,8 @@ export default function App() {
         )}
 
         <View style={styles.note}>
-          <Text style={styles.noteTitle}>Mode connexion uniquement</Text>
-          <Text style={styles.noteText}>Aucun SMS n’est envoyé depuis cette application. Aucun message n’est récupéré depuis une file d’attente. Le téléphone envoie uniquement un signal de présence au serveur.</Text>
+          <Text style={styles.noteTitle}>Passerelle SMS Android</Text>
+          <Text style={styles.noteText}>Après autorisation SMS, l’application récupère les messages en attente toutes les 5 secondes et les envoie via la carte SIM. Gardez l’application ouverte pendant l’envoi des campagnes. Le statut « envoyé » signifie que le téléphone a transmis la demande au service SMS Android, pas que le destinataire a reçu le SMS.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
