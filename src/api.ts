@@ -1,4 +1,5 @@
 export type DeviceCredentials = { deviceId: string; accessToken: string; expiresAt: string };
+export type QueuedSms = { id: string; to_number: string; body: string; campaign_id: string | null };
 
 async function request<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -33,5 +34,26 @@ export async function heartbeat(baseUrl: string, device: DeviceCredentials): Pro
   return request(baseUrl + "/api/mobile/heartbeat", device.accessToken, {
     method: "POST",
     body: JSON.stringify({ deviceId: device.deviceId, appVersion: "1.0.0" })
+  });
+}
+
+export async function claimNextSms(baseUrl: string, device: DeviceCredentials): Promise<QueuedSms | null> {
+  const result = await request<{ message: QueuedSms | null }>(baseUrl + "/api/mobile/queue/claim", device.accessToken, {
+    method: "POST",
+    body: JSON.stringify({})
+  });
+  return result.message ?? null;
+}
+
+export async function reportSmsStatus(
+  baseUrl: string,
+  device: DeviceCredentials,
+  messageId: string,
+  status: "sent" | "failed",
+  error?: string
+): Promise<void> {
+  await request(baseUrl + "/api/mobile/messages/" + encodeURIComponent(messageId) + "/status", device.accessToken, {
+    method: "POST",
+    body: JSON.stringify({ status, ...(error ? { error } : {}) })
   });
 }
