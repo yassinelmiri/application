@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, PermissionsAndroid, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { heartbeat, pairDevice, type DeviceCredentials } from "./src/api";
+import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
+import SmsNative from "./modules/anntel-sms";
 import { theme } from "./src/theme";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
@@ -14,6 +15,7 @@ export default function App() {
   const [credentials, setCredentials] = useState<DeviceCredentials | null>(null);
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(false);
+  const [smsPermission, setSmsPermission] = useState(false);
   const [status, setStatus] = useState("Téléphone non connecté");
 
   useEffect(() => {
@@ -110,7 +112,62 @@ export default function App() {
     return () => { active = false; clearInterval(timer); };
   }, [credentials]);
 
-  async function connect() {
+
+  async function enableSmsPermission() {
+    if (Platform.OS !== "android") return;
+    try {
+      const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.SEND_SMS, {
+        title: "Autorisation d’envoi SMS",
+        message: "G-Marketing a besoin de l’autorisation SMS pour envoyer les messages de la file via la carte SIM de ce téléphone.",
+        buttonPositive: "Autoriser",
+        buttonNegative: "Annuler"
+      });
+      const granted = result === PermissionsAndroid.RESULTS.GRANTED;
+      setSmsPermission(granted);
+      setStatus(granted ? "Autorisation SMS accordée · démarrage de la file" : "Autorisation SMS refusée · aucun message ne sera envoyé");
+      if (!granted) Alert.alert("Autorisation nécessaire", "Autorisez l’envoi SMS dans les paramètres Android pour utiliser cette passerelle.");
+    } catch (error) {
+      Alert.alert("Erreur", error instanceof Error ? error.message : "Impossible de demander l’autorisation SMS.");
+    }
+  }
+
+  useEffect(() => {
+    if (!credentials || !smsPermission) return;
+    let active = true;
+    let processing = false;
+
+    const processQueue = async () => {
+      if (!active || processing) return;
+      processing = true;
+      try {
+        const message = await claimNextSms(API_URL, credentials);
+        if (!message || !active) return;
+        try {
+          await SmsNative.sendSms(message.to_number, message.body);
+          await reportSmsStatus(API_URL, credentials, message.id, "sent");
+          if (active) setStatus("SMS transmis au service SMS du téléphone · " + message.to_number);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "Échec de l’envoi SMS";
+          try {
+            await reportSmsStatus(API_URL, credentials, message.id, "failed", reason);
+          } catch {
+            if (active) setStatus("Échec SMS et mise à jour du serveur impossible · " + message.to_number);
+            return;
+          }
+          if (active) setStatus("Échec d’envoi SMS · " + message.to_number + " · " + reason);
+        }
+      } catch (error) {
+        if (active) setStatus(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
+      } finally {
+        processing = false;
+      }
+    };
+
+    void processQueue();
+    const timer = setInterval(() => { void processQueue(); }, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, [credentials, smsPermission]);
+\n  async function connect() {
     if (!/^https:\/\//i.test(API_URL) && !/^http:\/\/localhost(:\d+)?$/i.test(API_URL)) {
       Alert.alert("URL API invalide", "Utilisez une adresse HTTPS pour jumeler le téléphone.");
       return;
@@ -175,7 +232,7 @@ export default function App() {
           </TouchableOpacity>
           {credentials ? (
             <>
-              <Text style={styles.meta}>Appareil jumelé · {credentials.deviceId.slice(0, 8)}…</Text>
+              <Text style={styles.meta}>Appareil jumelé · {credentials.deviceId.slice(0, 8)}…</Text>\n              {!smsPermission ? (\n                <TouchableOpacity style={styles.button} onPress={() => void enableSmsPermission()} disabled={busy}>\n                  <Text style={styles.buttonText}>Autoriser l’envoi SMS</Text>\n                </TouchableOpacity>\n              ) : (\n                <Text style={styles.meta}>Autorisation SMS active · file vérifiée toutes les 5 secondes</Text>\n              )}
               <TouchableOpacity style={[styles.button, styles.dangerButton]} onPress={() => void disconnect()} disabled={busy}>
                 <Text style={styles.buttonText}>Déconnecter ce téléphone</Text>
               </TouchableOpacity>
