@@ -1,18 +1,18 @@
-# Anntel Android Connection
+# Anntel Android SMS Gateway
 
 Private Android companion app for the Anntel Marketing dashboard.
 
-## Current scope: pairing and connection only
+## Current scope
 
 - Expo SDK 58 / React Native 0.88 application.
-- One-time device pairing with a custom device name.
-- Device bearer token stored using Expo SecureStore / Android Keystore.
-- Saved credentials are restored on app launch; an expired or revoked session requires a new pairing code.
-- Authenticated heartbeat on app launch and every 30 seconds while the app is open.
-- Manual **Tester la connexion** action.
-- No SMS permissions, no SMS sending implementation exposed to the app, no message queue polling, and no background queue worker.
+- One-time device pairing and bearer token stored using Expo SecureStore / Android Keystore.
+- Authenticated heartbeat every 30 seconds while the app is open.
+- Android runtime `SEND_SMS` permission.
+- Native Kotlin module submits individual and multipart SMS through the phone's default SIM.
+- Polls the Marketing website queue every five seconds while the app is open.
+- Reports whether Android accepted or rejected the native send request.
 
-The website/backend integration is documented in `docs/backend-integration.md` and maintained in `yassinelmiri/marketing`, branch `chatgpt`.
+The website/backend integration is maintained in `yassinelmiri/marketing`, branch `chatgpt`.
 
 ## Configure and build
 
@@ -25,8 +25,9 @@ The website/backend integration is documented in `docs/backend-integration.md` a
 
 ## Operational notes
 
-- The phone sends a heartbeat while the app is open. Android may suspend network activity when the app is backgrounded or force-stopped; reopen the app to refresh its presence.
-- The website considers the device online when the last heartbeat is less than two minutes old.
-- Revoking a device on the website invalidates its bearer token.
-- Pairing codes are single-use and expire after 10 minutes. Device tokens expire after 365 days.
-- This release does not send SMS. The website's individual and list forms are preparation-only interfaces.
+- Keep the app open while messages are being sent. Background queue processing is not implemented.
+- The app uses the phone's default SMS SIM/subscription.
+- Grant the Android SMS permission when prompted.
+- The website database migration `20261206180000_restore_sms_queue.sql` must be applied before queue sending works.
+- The backend must be deployed and the APK rebuilt/reinstalled after these branch changes.
+- A backend `sent` status means the Android SMS service accepted the send request; it does not confirm recipient delivery.
