@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Image } from "react-native";
+import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { SvgUri } from "react-native-svg";
 import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
 import SmsNative from "./modules/anntel-sms";
 import { theme } from "./src/theme";
@@ -231,7 +232,7 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
-          <Image source={{ uri: "https://marketing.anntel.fr/g-marketing.svg" }} style={styles.logo} resizeMode="contain" />
+          <SvgUri uri="https://marketing.anntel.fr/g-marketing.svg" width={190} height={76} />
           <Text style={styles.brandName}><Text style={styles.brandAccent}>G-</Text>Marketing</Text>
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
