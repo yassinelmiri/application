@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Image } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
 import SmsNative from "./modules/anntel-sms";
@@ -8,6 +8,8 @@ import { theme } from "./src/theme";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
+const STATS_KEY = "anntel_sms_session_stats";
+type SessionStats = { sent: number; failed: number };
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
@@ -17,6 +19,15 @@ export default function App() {
   const [online, setOnline] = useState(false);
   const [smsPermission, setSmsPermission] = useState(false);
   const [status, setStatus] = useState("Téléphone non connecté");
+  const [stats, setStats] = useState<SessionStats>({ sent: 0, failed: 0 });
+  const statsRef = useRef<SessionStats>({ sent: 0, failed: 0 });
+
+  function recordStat(kind: keyof SessionStats) {
+    const next = { ...statsRef.current, [kind]: statsRef.current[kind] + 1 };
+    statsRef.current = next;
+    setStats(next);
+    void SecureStore.setItemAsync(STATS_KEY, JSON.stringify(next)).catch(() => {});
+  }
 
   useEffect(() => {
     if (Platform.OS === "android") {
@@ -152,18 +163,18 @@ export default function App() {
           try {
             await reportSmsStatus(API_URL, credentials, message.id, "failed", reason);
           } catch {
-            if (active) setStatus("Échec SMS · mise à jour du serveur impossible · " + message.to_number);
+            if (active) { recordStat("failed"); setStatus("Échec SMS · mise à jour du serveur impossible · " + message.to_number); }
             return;
           }
-          if (active) setStatus("Échec d’envoi SMS · " + message.to_number + " · " + reason);
+          if (active) { recordStat("failed"); setStatus("Échec d’envoi SMS · " + message.to_number + " · " + reason); }
           return;
         }
 
         try {
           await reportSmsStatus(API_URL, credentials, message.id, "sent");
-          if (active) setStatus("SMS transmis au service SMS du téléphone · " + message.to_number);
+          if (active) { recordStat("sent"); setStatus("SMS transmis au service SMS du téléphone · " + message.to_number); }
         } catch {
-          if (active) setStatus("SMS transmis au téléphone, mais statut non confirmé par le serveur · " + message.to_number);
+          if (active) { recordStat("sent"); setStatus("SMS transmis au téléphone, mais statut non confirmé par le serveur · " + message.to_number); }
         }
       } catch (error) {
         if (active) setStatus(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
@@ -217,15 +228,15 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
-          <View style={styles.brandMark}><Text style={styles.brandMarkText}>↻</Text></View>
+          <Image source={{ uri: "https://marketing.anntel.fr/g-marketing.svg" }} style={styles.logo} resizeMode="contain" />
           <Text style={styles.brandName}><Text style={styles.brandAccent}>G-</Text>Marketing</Text>
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
 
-        <View style={styles.header}>
+        <View style={styles.statsRow}>\n          <View style={styles.statCard}><Text style={styles.statLabel}>SMS ENVOYÉS</Text><Text style={styles.statValue}>{stats.sent}</Text><Text style={styles.statHint}>Depuis cet appareil</Text></View>\n          <View style={styles.statCard}><Text style={styles.statLabel}>ÉCHECS</Text><Text style={[styles.statValue, styles.statDanger]}>{stats.failed}</Text><Text style={styles.statHint}>Envois non aboutis</Text></View>\n        </View>\n\n        <View style={styles.header}>
           <Text style={styles.title}>Connexion du téléphone</Text>
           <View style={[styles.pill, online ? styles.pillOnline : styles.pillOffline]}>
             <View style={[styles.dot, online ? styles.dotOnline : styles.dotOffline]} />
@@ -284,31 +295,31 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   page: { padding: 22, paddingBottom: 42, flexGrow: 1 },
-  brand: { alignItems: "center", marginTop: 24, marginBottom: 34, gap: 3 },
-  brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.navy, backgroundColor: theme.colors.navy, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  brand: { alignItems: "center", marginTop: 20, marginBottom: 30, gap: 3 },\n  logo: { width: 190, height: 76, marginBottom: 8 },\n  statsRow: { flexDirection: "row", gap: 12, marginBottom: 22 },\n  statCard: { flex: 1, minHeight: 104, padding: 15, borderRadius: 16, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },\n  statLabel: { color: theme.colors.textMuted, fontSize: 10, fontWeight: "900", letterSpacing: 1 },\n  statValue: { color: theme.colors.orangeBright, fontSize: 29, fontWeight: "900", marginTop: 8 },\n  statDanger: { color: theme.colors.danger },\n  statHint: { color: theme.colors.textSubtle, fontSize: 10, marginTop: 3 },
+  brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   brandMarkText: { color: theme.colors.orange, fontSize: 44, fontWeight: "900", lineHeight: 48 },
   brandAccent: { color: theme.colors.orangeBright },
   brandName: { color: theme.colors.text, fontSize: 29, fontWeight: "900", letterSpacing: -1.1 },
   brandSub: { color: theme.colors.textSubtle, fontSize: 11, letterSpacing: 3, marginTop: 5 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  title: { color: theme.colors.navy, fontSize: 22, fontWeight: "800", flexShrink: 1 },
+  title: { color: theme.colors.text, fontSize: 22, fontWeight: "800", flexShrink: 1 },
   pill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
   pillOnline: { backgroundColor: "#DCFCE7" },
   pillOffline: { backgroundColor: "#FEF3C7" },
   dot: { width: 7, height: 7, borderRadius: 8, marginRight: 7 },
   dotOnline: { backgroundColor: theme.colors.success },
   dotOffline: { backgroundColor: theme.colors.warning },
-  pillText: { color: theme.colors.navy, fontSize: 10, fontWeight: "800" },
+  pillText: { color: "#11151D", fontSize: 10, fontWeight: "800" },
   subtitle: { color: theme.colors.textMuted, lineHeight: 21, marginTop: 12, marginBottom: 22 },
   card: { backgroundColor: theme.colors.surface, borderRadius: 18, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: theme.colors.border },
-  cardTitle: { color: theme.colors.navy, fontSize: 17, fontWeight: "800", marginBottom: 15 },
+  cardTitle: { color: theme.colors.text, fontSize: 17, fontWeight: "800", marginBottom: 15 },
   status: { color: theme.colors.text, fontSize: 14, lineHeight: 21, marginBottom: 16 },
   label: { color: theme.colors.textMuted, fontSize: 12, fontWeight: "700", marginBottom: 7, marginTop: 8 },
-  input: { backgroundColor: theme.colors.surfaceElevated, color: theme.colors.navy, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
+  input: { backgroundColor: theme.colors.surfaceElevated, color: theme.colors.text, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 13, paddingVertical: 13, marginBottom: 8 },
   button: { backgroundColor: theme.colors.orange, borderRadius: 11, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, marginTop: 10 },
   secondaryButton: { backgroundColor: theme.colors.surfaceElevated },
   dangerButton: { backgroundColor: theme.colors.danger },
-  buttonText: { color: theme.colors.navy, fontSize: 14, fontWeight: "800" },
+  buttonText: { color: "#101318", fontSize: 14, fontWeight: "800" },
   meta: { color: theme.colors.textSubtle, fontSize: 12, marginTop: 14 },
   note: { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 14, padding: 16, marginTop: 2 },
   noteTitle: { color: theme.colors.orangeBright, fontSize: 13, fontWeight: "800", marginBottom: 7 },
