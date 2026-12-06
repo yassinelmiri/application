@@ -237,7 +237,12 @@ export default function App() {
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
 
-        <View style={styles.statsRow}>\n          <View style={styles.statCard}><Text style={styles.statLabel}>SMS ENVOYÉS</Text><Text style={styles.statValue}>{stats.sent}</Text><Text style={styles.statHint}>Depuis cet appareil</Text></View>\n          <View style={styles.statCard}><Text style={styles.statLabel}>ÉCHECS</Text><Text style={[styles.statValue, styles.statDanger]}>{stats.failed}</Text><Text style={styles.statHint}>Envois non aboutis</Text></View>\n        </View>\n\n        <View style={styles.header}>
+        <View style={styles.statsRow}>
+          <View style={styles.statCard}><Text style={styles.statLabel}>SMS ENVOYÉS</Text><Text style={styles.statValue}>{stats.sent}</Text><Text style={styles.statHint}>Depuis cet appareil</Text></View>
+          <View style={styles.statCard}><Text style={styles.statLabel}>ÉCHECS</Text><Text style={[styles.statValue, styles.statDanger]}>{stats.failed}</Text><Text style={styles.statHint}>Envois non aboutis</Text></View>
+        </View>
+
+        <View style={styles.header}>
           <Text style={styles.title}>Connexion du téléphone</Text>
           <View style={[styles.pill, online ? styles.pillOnline : styles.pillOffline]}>
             <View style={[styles.dot, online ? styles.dotOnline : styles.dotOffline]} />
@@ -296,7 +301,14 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   page: { padding: 22, paddingBottom: 42, flexGrow: 1 },
-  brand: { alignItems: "center", marginTop: 20, marginBottom: 30, gap: 3 },\n  logo: { width: 190, height: 76, marginBottom: 8 },\n  statsRow: { flexDirection: "row", gap: 12, marginBottom: 22 },\n  statCard: { flex: 1, minHeight: 104, padding: 15, borderRadius: 16, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },\n  statLabel: { color: theme.colors.textMuted, fontSize: 10, fontWeight: "900", letterSpacing: 1 },\n  statValue: { color: theme.colors.orangeBright, fontSize: 29, fontWeight: "900", marginTop: 8 },\n  statDanger: { color: theme.colors.danger },\n  statHint: { color: theme.colors.textSubtle, fontSize: 10, marginTop: 3 },
+  brand: { alignItems: "center", marginTop: 20, marginBottom: 30, gap: 3 },
+  logo: { width: 190, height: 76, marginBottom: 8 },
+  statsRow: { flexDirection: "row", gap: 12, marginBottom: 22 },
+  statCard: { flex: 1, minHeight: 104, padding: 15, borderRadius: 16, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
+  statLabel: { color: theme.colors.textMuted, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  statValue: { color: theme.colors.orangeBright, fontSize: 29, fontWeight: "900", marginTop: 8 },
+  statDanger: { color: theme.colors.danger },
+  statHint: { color: theme.colors.textSubtle, fontSize: 10, marginTop: 3 },
   brandMark: { width: 58, height: 58, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   brandMarkText: { color: theme.colors.orange, fontSize: 44, fontWeight: "900", lineHeight: 48 },
   brandAccent: { color: theme.colors.orangeBright },
