@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SvgUri } from "react-native-svg";
 import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
@@ -11,6 +11,7 @@ const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
 const STATS_KEY = "anntel_sms_session_stats";
 type SessionStats = { sent: number; failed: number };
+type QueueState = "starting" | "waiting" | "sending" | "error";
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
@@ -21,6 +22,10 @@ export default function App() {
   const [smsPermission, setSmsPermission] = useState(false);
   const [status, setStatus] = useState("Téléphone non connecté");
   const [stats, setStats] = useState<SessionStats>({ sent: 0, failed: 0 });
+  const [queueState, setQueueState] = useState<QueueState>("starting");
+  const [queueMessage, setQueueMessage] = useState("En attente du démarrage de la passerelle…");
+  const [lastQueueCheck, setLastQueueCheck] = useState<string | null>(null);
+  const [currentRecipient, setCurrentRecipient] = useState("");
   const statsRef = useRef<SessionStats>({ sent: 0, failed: 0 });
 
   function recordStat(kind: keyof SessionStats) {
@@ -31,6 +36,17 @@ export default function App() {
   }
 
   useEffect(() => {
+    void SecureStore.getItemAsync(STATS_KEY).then(raw => {
+      if (!raw) return;
+      try {
+        const saved = JSON.parse(raw) as SessionStats;
+        if (Number.isFinite(saved.sent) && Number.isFinite(saved.failed)) {
+          const safe = { sent: Math.max(0, saved.sent), failed: Math.max(0, saved.failed) };
+          statsRef.current = safe;
+          setStats(safe);
+        }
+      } catch { void SecureStore.deleteItemAsync(STATS_KEY); }
+    }).catch(() => {});
     if (Platform.OS === "android") {
       PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS).then(setSmsPermission).catch(() => setSmsPermission(false));
     }
@@ -147,38 +163,72 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!credentials || !smsPermission) return;
+    if (!credentials || !smsPermission) {
+      setQueueState("starting");
+      setQueueMessage(!credentials ? "Jumelez le téléphone pour démarrer la file." : "Autorisez l’envoi SMS pour démarrer la file.");
+      return;
+    }
     let active = true;
     let processing = false;
 
     const processQueue = async () => {
-      if (!active || processing) return;
+      if (!active || processing || AppState.currentState !== "active") return;
       processing = true;
       try {
         const message = await claimNextSms(API_URL, credentials);
-        if (!message || !active) return;
+        if (!active) return;
+        setLastQueueCheck(new Date().toISOString());
+        if (!message) {
+          setQueueState("waiting");
+          setQueueMessage("Aucun SMS en attente. Vérification automatique toutes les 5 secondes.");
+          setCurrentRecipient("");
+          return;
+        }
+        setQueueState("sending");
+        setCurrentRecipient(message.to_number);
+        setQueueMessage("Envoi du SMS via la carte SIM…");
         try {
           await SmsNative.sendSms(message.to_number, message.body);
         } catch (error) {
           const reason = error instanceof Error ? error.message : "Échec de l’envoi SMS";
           try {
             await reportSmsStatus(API_URL, credentials, message.id, "failed", reason);
-          } catch {
-            if (active) { recordStat("failed"); setStatus("Échec SMS · mise à jour du serveur impossible · " + message.to_number); }
+          } catch (reportError) {
+            if (active) {
+              setQueueState("error");
+              setQueueMessage("Échec SMS et impossible de confirmer l’erreur au serveur : " + (reportError instanceof Error ? reportError.message : "erreur réseau"));
+            }
             return;
           }
-          if (active) { recordStat("failed"); setStatus("Échec d’envoi SMS · " + message.to_number + " · " + reason); }
+          if (active) {
+            recordStat("failed");
+            setQueueState("error");
+            setQueueMessage("Échec d’envoi : " + reason);
+          }
           return;
         }
 
         try {
           await reportSmsStatus(API_URL, credentials, message.id, "sent");
-          if (active) { recordStat("sent"); setStatus("SMS transmis au service SMS du téléphone · " + message.to_number); }
-        } catch {
-          if (active) { recordStat("sent"); setStatus("SMS transmis au téléphone, mais statut non confirmé par le serveur · " + message.to_number); }
+          if (active) {
+            recordStat("sent");
+            setQueueState("waiting");
+            setQueueMessage("SMS transmis au service SMS Android. Le serveur a confirmé la mise à jour.");
+            setCurrentRecipient("");
+          }
+        } catch (error) {
+          if (active) {
+            recordStat("sent");
+            setQueueState("error");
+            setQueueMessage("SMS transmis au téléphone, mais statut non confirmé : " + (error instanceof Error ? error.message : "erreur réseau"));
+          }
         }
       } catch (error) {
-        if (active) setStatus(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
+        if (active) {
+          setLastQueueCheck(new Date().toISOString());
+          setQueueState("error");
+          setQueueMessage(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
+        }
       } finally {
         processing = false;
       }
@@ -186,7 +236,21 @@ export default function App() {
 
     void processQueue();
     const timer = setInterval(() => { void processQueue(); }, 5000);
-    return () => { active = false; clearInterval(timer); };
+    const appStateSubscription = AppState.addEventListener("change", nextState => {
+      if (nextState === "active") {
+        if (Platform.OS === "android") {
+          PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS)
+            .then(granted => { if (active) setSmsPermission(granted); })
+            .catch(() => {});
+        }
+        void processQueue();
+      }
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      appStateSubscription.remove();
+    };
   }, [credentials, smsPermission]);
 
   async function connect() {
@@ -250,6 +314,25 @@ export default function App() {
           </View>
         </View>
         <Text style={styles.subtitle}>Jumelage du téléphone Android et envoi des SMS en attente via la carte SIM.</Text>
+
+        <View style={styles.queueCard}>
+          <View style={styles.queueHeader}>
+            <View style={styles.queueTitleWrap}>
+              <Text style={styles.queueEyebrow}>TRAITEMENT AUTOMATIQUE</Text>
+              <Text style={styles.queueTitle}>File SMS</Text>
+            </View>
+            <View style={[styles.queueBadge, queueState === "waiting" ? styles.queueBadgeReady : queueState === "sending" ? styles.queueBadgeSending : queueState === "error" ? styles.queueBadgeError : styles.queueBadgeIdle]}>
+              <View style={[styles.dot, queueState === "waiting" ? styles.dotOnline : queueState === "error" ? styles.dotOffline : styles.dotSending]} />
+              <Text style={styles.queueBadgeText}>{queueState === "waiting" ? "ACTIVE" : queueState === "sending" ? "ENVOI" : queueState === "error" ? "ERREUR" : "EN PAUSE"}</Text>
+            </View>
+          </View>
+          <Text style={styles.queueMessage}>{queueMessage}</Text>
+          {currentRecipient ? <Text style={styles.queueRecipient}>Destinataire : {currentRecipient}</Text> : null}
+          <View style={styles.queueFooter}>
+            <Text style={styles.queueMeta}>Contrôle : 5 s</Text>
+            <Text style={styles.queueMeta}>{lastQueueCheck ? "Dernier contrôle : " + new Date(lastQueueCheck).toLocaleTimeString() : "Aucun contrôle effectué"}</Text>
+          </View>
+        </View>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>État de la connexion</Text>
@@ -324,6 +407,22 @@ const styles = StyleSheet.create({
   dotOffline: { backgroundColor: theme.colors.warning },
   pillText: { color: "#11151D", fontSize: 10, fontWeight: "800" },
   subtitle: { color: theme.colors.textMuted, lineHeight: 21, marginTop: 12, marginBottom: 22 },
+  queueCard: { backgroundColor: "#151D2A", borderRadius: 20, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: "#344155" },
+  queueHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  queueTitleWrap: { flex: 1 },
+  queueEyebrow: { color: theme.colors.teal, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginBottom: 5 },
+  queueTitle: { color: theme.colors.text, fontSize: 20, fontWeight: "900" },
+  queueBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
+  queueBadgeReady: { backgroundColor: "#12382F" },
+  queueBadgeSending: { backgroundColor: "#263A58" },
+  queueBadgeError: { backgroundColor: "#48232B" },
+  queueBadgeIdle: { backgroundColor: "#303746" },
+  dotSending: { backgroundColor: theme.colors.blue },
+  queueBadgeText: { color: theme.colors.text, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 },
+  queueMessage: { color: theme.colors.text, fontSize: 13, lineHeight: 20, marginTop: 16 },
+  queueRecipient: { color: theme.colors.blue, fontSize: 12, fontWeight: "700", marginTop: 8 },
+  queueFooter: { borderTopWidth: 1, borderTopColor: "#344155", marginTop: 15, paddingTop: 12, flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6 },
+  queueMeta: { color: theme.colors.textSubtle, fontSize: 10 },
   card: { backgroundColor: theme.colors.surface, borderRadius: 18, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: theme.colors.border },
   cardTitle: { color: theme.colors.text, fontSize: 17, fontWeight: "800", marginBottom: 15 },
   status: { color: theme.colors.text, fontSize: 14, lineHeight: 21, marginBottom: 16 },
