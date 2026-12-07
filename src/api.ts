@@ -21,7 +21,7 @@ async function request<T>(url: string, token?: string, init: RequestInit = {}): 
 export async function pairDevice(baseUrl: string, pairingCode: string, deviceName = "Anntel Android"): Promise<DeviceCredentials> {
   const result = await request<DeviceCredentials>(baseUrl + "/api/mobile/pair", undefined, {
     method: "POST",
-    body: JSON.stringify({ pairingCode, deviceName, appVersion: "1.0.0" })
+    body: JSON.stringify({ pairingCode, deviceName, appVersion: "1.1.0" })
   });
   if (!result?.deviceId || !result.accessToken || !result.expiresAt ||
       !Number.isFinite(Date.parse(result.expiresAt)) || Date.parse(result.expiresAt) <= Date.now()) {
@@ -33,7 +33,7 @@ export async function pairDevice(baseUrl: string, pairingCode: string, deviceNam
 export async function heartbeat(baseUrl: string, device: DeviceCredentials): Promise<{ connected: boolean; lastSeenAt: string }> {
   return request(baseUrl + "/api/mobile/heartbeat", device.accessToken, {
     method: "POST",
-    body: JSON.stringify({ deviceId: device.deviceId, appVersion: "1.0.0" })
+    body: JSON.stringify({ deviceId: device.deviceId, appVersion: "1.1.0" })
   });
 }
 
