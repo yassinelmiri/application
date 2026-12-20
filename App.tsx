@@ -195,6 +195,7 @@ export default function App() {
       .then(() => {
         if (!active) return;
         setBackgroundActive(true);
+        setLastQueueCheck(new Date().toISOString());
         setQueueState("waiting");
         setQueueMessage("Passerelle Android active. Les SMS continuent lorsque l’application est réduite.");
       })
