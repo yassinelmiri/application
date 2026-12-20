@@ -30,7 +30,7 @@ class AnntelSmsModule : Module() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
     }
     AsyncFunction("stopBackgroundGateway") {
-      val context = appContext.reactContext ?: return@AsyncFunction
+      val context = appContext.reactContext ?: return@AsyncFunction false
       context.stopService(Intent(context, SmsGatewayService::class.java))
     }
   }
