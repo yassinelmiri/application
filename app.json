@@ -3,12 +3,18 @@
     "name": "G-Marketing",
     "slug": "anntel-sms",
     "scheme": "anntelsms",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "fr.anntel.sms",
-      "permissions": ["android.permission.SEND_SMS"],
+      "permissions": [
+        "android.permission.SEND_SMS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.WAKE_LOCK"
+      ],
       "allowBackup": false
     },
     "plugins": [
