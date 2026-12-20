@@ -22,7 +22,21 @@ const adaptive = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/r
 
 module.exports = function withAnntelIcon(config) {
   config = withAndroidManifest(config, (mod) => {
-    mod.modResults.manifest.application[0].$["android:icon"] = "@mipmap/ic_launcher";
+    const manifest = mod.modResults.manifest;
+    const permissions = manifest["uses-permission"] || [];
+    for (const permission of ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.POST_NOTIFICATIONS", "android.permission.WAKE_LOCK"]) {
+      if (!permissions.some(item => item.$["android:name"] === permission)) permissions.push({ $: { "android:name": permission } });
+    }
+    manifest["uses-permission"] = permissions;
+    const application = manifest.application[0];
+    application.service = application.service || [];
+    if (!application.service.some(item => item.$["android:name"] === "com.anntel.sms.SmsGatewayService")) {
+      application.service.push({
+        $: { "android:name": "com.anntel.sms.SmsGatewayService", "android:enabled": "true", "android:exported": "false", "android:foregroundServiceType": "specialUse" },
+        property: [{ $: { "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE", "android:value": "User-initiated SMS queue processing" } }]
+      });
+    }
+    application.$["android:icon"] = "@mipmap/ic_launcher";
     return mod;
   });
   config = withAppBuildGradle(config, (mod) => {
