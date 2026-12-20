@@ -7,7 +7,8 @@ import { heartbeat, pairDevice, type DeviceCredentials } from "./src/api";
 import SmsNative from "./modules/anntel-sms";
 import { theme } from "./src/theme";
 
-const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://marketing.anntel.fr").replace(/\/+$/, "");
+const API_URL_DEFAULT = (process.env.EXPO_PUBLIC_API_URL ?? "https://app.g-marketing.fr").replace(/\/+$/, "");
+const API_URL_KEY = "anntel_sms_api_url";
 const CREDENTIALS_KEY = "anntel_sms_device_credentials";
 const STATS_KEY = "anntel_sms_session_stats";
 type SessionStats = { sent: number; failed: number };
@@ -150,7 +151,7 @@ export default function App() {
     void check();
     const timer = setInterval(check, 30000);
     return () => { active = false; clearInterval(timer); };
-  }, [credentials]);
+  }, [credentials, apiUrl]);
 
 
   async function enableSmsPermission() {
@@ -259,7 +260,7 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.brand}>
-          <SvgUri uri="https://marketing.anntel.fr/g-marketing.svg" width={190} height={76} />
+          <SvgUri uri="https://app.g-marketing.fr/g-marketing.svg" width={190} height={76} />
           <Text style={styles.brandName}><Text style={styles.brandAccent}>G-</Text>Marketing</Text>
           <Text style={styles.brandSub}>PASSERELLE ANDROID</Text>
         </View>
