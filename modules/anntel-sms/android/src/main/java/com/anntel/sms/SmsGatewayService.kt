@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.telephony.SmsManager
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -23,6 +24,7 @@ class SmsGatewayService : Service() {
   private val channelId = "anntel_sms_gateway"
   private val activityChannelId = "anntel_sms_activity"
   private val notificationId = 4201
+  private var wakeLock: PowerManager.WakeLock? = null
 
   override fun onCreate() {
     super.onCreate()
@@ -40,6 +42,10 @@ class SmsGatewayService : Service() {
     deviceId = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return START_NOT_STICKY
     token = intent.getStringExtra(EXTRA_TOKEN) ?: return START_NOT_STICKY
     startForeground(notificationId, gatewayNotification("Passerelle active · connexion au serveur…"))
+    if (wakeLock?.isHeld != true) {
+      val power = getSystemService(PowerManager::class.java)
+      wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AnntelSms:Gateway").apply { setReferenceCounted(false); acquire() }
+    }
     if (!running) {
       running = true
       worker = Thread { runGatewayLoop() }.also { it.name = "AnntelSmsGateway"; it.start() }
