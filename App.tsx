@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Alert, AppState, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, PermissionsAndroid, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SvgUri } from "react-native-svg";
-import { heartbeat, pairDevice, claimNextSms, reportSmsStatus, type DeviceCredentials } from "./src/api";
+import { heartbeat, pairDevice, type DeviceCredentials } from "./src/api";
 import SmsNative from "./modules/anntel-sms";
 import { theme } from "./src/theme";
 
@@ -15,6 +15,10 @@ type QueueState = "starting" | "waiting" | "sending" | "error";
 
 export default function App() {
   const [pairCode, setPairCode] = useState("");
+  const [apiUrl, setApiUrl] = useState(API_URL_DEFAULT);
+  const [apiUrlDraft, setApiUrlDraft] = useState(API_URL_DEFAULT);
+  const [backgroundActive, setBackgroundActive] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState(false);
   const [deviceName, setDeviceName] = useState("Anntel Android");
   const [credentials, setCredentials] = useState<DeviceCredentials | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,6 +40,9 @@ export default function App() {
   }
 
   useEffect(() => {
+    void SecureStore.getItemAsync(API_URL_KEY).then(saved => {
+      if (saved && /^https:\/\//i.test(saved)) { const normalized = saved.replace(/\\/+$/, ""); setApiUrl(normalized); setApiUrlDraft(normalized); }
+    }).catch(() => {});
     void SecureStore.getItemAsync(STATS_KEY).then(raw => {
       if (!raw) return;
       try {
@@ -49,6 +56,8 @@ export default function App() {
     }).catch(() => {});
     if (Platform.OS === "android") {
       PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS).then(setSmsPermission).catch(() => setSmsPermission(false));
+      if (Number(Platform.Version) >= 33) PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).then(setNotificationPermission).catch(() => setNotificationPermission(false));
+      else setNotificationPermission(true);
     }
     let mounted = true;
     SecureStore.getItemAsync(CREDENTIALS_KEY).then(raw => {
@@ -85,7 +94,7 @@ export default function App() {
     }
     setBusy(true);
     try {
-      await heartbeat(API_URL, current);
+      await heartbeat(apiUrl, current);
       setOnline(true);
       setStatus("Téléphone connecté · serveur joignable");
     } catch (error) {
@@ -117,7 +126,7 @@ export default function App() {
           }
           return;
         }
-        await heartbeat(API_URL, credentials);
+        await heartbeat(apiUrl, credentials);
         if (active) {
           setOnline(true);
           setStatus("Téléphone connecté · dernière vérification réussie");
@@ -155,6 +164,14 @@ export default function App() {
       });
       const granted = result === PermissionsAndroid.RESULTS.GRANTED;
       setSmsPermission(granted);
+      if (granted && Number(Platform.Version) >= 33) {
+        const notificationResult = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
+          title: "Notifications de la passerelle",
+          message: "Autorisez les notifications pour suivre le service et entendre une alerte après chaque SMS transmis.",
+          buttonPositive: "Autoriser", buttonNegative: "Plus tard"
+        });
+        setNotificationPermission(notificationResult === PermissionsAndroid.RESULTS.GRANTED);
+      }
       setStatus(granted ? "Autorisation SMS accordée · démarrage de la file" : "Autorisation SMS refusée · aucun message ne sera envoyé");
       if (!granted) Alert.alert("Autorisation nécessaire", "Autorisez l’envoi SMS dans les paramètres Android pour utiliser cette passerelle.");
     } catch (error) {
@@ -164,97 +181,41 @@ export default function App() {
 
   useEffect(() => {
     if (!credentials || !smsPermission) {
+      setBackgroundActive(false);
       setQueueState("starting");
       setQueueMessage(!credentials ? "Jumelez le téléphone pour démarrer la file." : "Autorisez l’envoi SMS pour démarrer la file.");
+      void SmsNative.stopBackgroundGateway().catch(() => {});
       return;
     }
     let active = true;
-    let processing = false;
-
-    const processQueue = async () => {
-      if (!active || processing || AppState.currentState !== "active") return;
-      processing = true;
-      try {
-        const message = await claimNextSms(API_URL, credentials);
+    setQueueState("starting");
+    setQueueMessage("Démarrage du service Android en arrière-plan…");
+    SmsNative.startBackgroundGateway(apiUrl, credentials.deviceId, credentials.accessToken)
+      .then(() => {
         if (!active) return;
-        setLastQueueCheck(new Date().toISOString());
-        if (!message) {
-          setQueueState("waiting");
-          setQueueMessage("Aucun SMS en attente. Vérification automatique toutes les 5 secondes.");
-          setCurrentRecipient("");
-          return;
-        }
-        setQueueState("sending");
-        setCurrentRecipient(message.to_number);
-        setQueueMessage("Envoi du SMS via la carte SIM…");
-        try {
-          await SmsNative.sendSms(message.to_number, message.body);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : "Échec de l’envoi SMS";
-          try {
-            await reportSmsStatus(API_URL, credentials, message.id, "failed", reason);
-          } catch (reportError) {
-            if (active) {
-              setQueueState("error");
-              setQueueMessage("Échec SMS et impossible de confirmer l’erreur au serveur : " + (reportError instanceof Error ? reportError.message : "erreur réseau"));
-            }
-            return;
-          }
-          if (active) {
-            recordStat("failed");
-            setQueueState("error");
-            setQueueMessage("Échec d’envoi : " + reason);
-          }
-          return;
-        }
+        setBackgroundActive(true);
+        setQueueState("waiting");
+        setQueueMessage("Passerelle Android active. Les SMS continuent lorsque l’application est réduite.");
+      })
+      .catch(error => {
+        if (!active) return;
+        setBackgroundActive(false);
+        setQueueState("error");
+        setQueueMessage(error instanceof Error ? error.message : "Impossible de démarrer le service en arrière-plan.");
+      });
+    return () => { active = false; };
+  }, [credentials, smsPermission, apiUrl]);
 
-        try {
-          await reportSmsStatus(API_URL, credentials, message.id, "sent");
-          if (active) {
-            recordStat("sent");
-            setQueueState("waiting");
-            setQueueMessage("SMS transmis au service SMS Android. Le serveur a confirmé la mise à jour.");
-            setCurrentRecipient("");
-          }
-        } catch (error) {
-          if (active) {
-            recordStat("sent");
-            setQueueState("error");
-            setQueueMessage("SMS transmis au téléphone, mais statut non confirmé : " + (error instanceof Error ? error.message : "erreur réseau"));
-          }
-        }
-      } catch (error) {
-        if (active) {
-          setLastQueueCheck(new Date().toISOString());
-          setQueueState("error");
-          setQueueMessage(error instanceof Error ? error.message : "Impossible de récupérer la file SMS");
-        }
-      } finally {
-        processing = false;
-      }
-    };
-
-    void processQueue();
-    const timer = setInterval(() => { void processQueue(); }, 5000);
-    const appStateSubscription = AppState.addEventListener("change", nextState => {
-      if (nextState === "active") {
-        if (Platform.OS === "android") {
-          PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS)
-            .then(granted => { if (active) setSmsPermission(granted); })
-            .catch(() => {});
-        }
-        void processQueue();
-      }
-    });
-    return () => {
-      active = false;
-      clearInterval(timer);
-      appStateSubscription.remove();
-    };
-  }, [credentials, smsPermission]);
+  async function saveApiUrl() {
+    const normalized = apiUrlDraft.trim().replace(/\\/+$/, "");
+    if (!/^https:\/\//i.test(normalized)) { Alert.alert("URL invalide", "Utilisez une adresse HTTPS complète, par exemple https://app.g-marketing.fr"); return; }
+    await SecureStore.setItemAsync(API_URL_KEY, normalized);
+    setApiUrl(normalized);
+    Alert.alert("URL enregistrée", "La passerelle utilisera cette adresse API.");
+  }
 
   async function connect() {
-    if (!/^https:\/\//i.test(API_URL) && !/^http:\/\/localhost(:\d+)?$/i.test(API_URL)) {
+    if (!/^https:\/\//i.test(apiUrl) && !/^http:\/\/localhost(:\d+)?$/i.test(apiUrl)) {
       Alert.alert("URL API invalide", "Utilisez une adresse HTTPS pour jumeler le téléphone.");
       return;
     }
@@ -264,7 +225,7 @@ export default function App() {
     }
     setBusy(true);
     try {
-      const next = await pairDevice(API_URL, pairCode.trim(), deviceName.trim() || "Anntel Android");
+      const next = await pairDevice(apiUrl, pairCode.trim(), deviceName.trim() || "Anntel Android");
       await SecureStore.setItemAsync(CREDENTIALS_KEY, JSON.stringify(next));
       setCredentials(next);
       setPairCode("");
@@ -279,6 +240,8 @@ export default function App() {
 
   async function disconnect() {
     setBusy(true);
+    await SmsNative.stopBackgroundGateway().catch(() => {});
+    setBackgroundActive(false);
     try {
       await SecureStore.deleteItemAsync(CREDENTIALS_KEY);
       setCredentials(null);
@@ -336,6 +299,11 @@ export default function App() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>État de la connexion</Text>
+          <Text style={styles.label}>URL de la plateforme</Text>
+          <TextInput value={apiUrlDraft} onChangeText={setApiUrlDraft} autoCapitalize="none" keyboardType="url" placeholder="https://app.g-marketing.fr" placeholderTextColor="#8792a5" style={styles.input} />
+          <TouchableOpacity style={[styles.button, styles.secondaryButton]} onPress={() => void saveApiUrl()} disabled={busy}>
+            <Text style={styles.buttonText}>Enregistrer l’URL</Text>
+          </TouchableOpacity>
           <Text style={styles.status}>{status}</Text>
           <TouchableOpacity style={[styles.button, styles.secondaryButton]} onPress={() => void testConnection()} disabled={busy || !credentials}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Tester la connexion</Text>}
@@ -348,7 +316,8 @@ export default function App() {
                   <Text style={styles.buttonText}>Autoriser l’envoi SMS</Text>
                 </TouchableOpacity>
               ) : (
-                <Text style={styles.meta}>Autorisation SMS active · file vérifiée toutes les 5 secondes</Text>
+                <Text style={styles.meta}>Autorisation SMS active · service en arrière-plan {backgroundActive ? "actif" : "en cours de démarrage"}</Text>
+              <Text style={styles.meta}>Notifications : {notificationPermission ? "autorisées · alertes sonores" : "désactivées dans Android"}</Text>
               )}
               <TouchableOpacity style={[styles.button, styles.dangerButton]} onPress={() => void disconnect()} disabled={busy}>
                 <Text style={styles.buttonText}>Déconnecter ce téléphone</Text>
@@ -374,7 +343,7 @@ export default function App() {
 
         <View style={styles.note}>
           <Text style={styles.noteTitle}>Passerelle SMS Android</Text>
-          <Text style={styles.noteText}>Après autorisation SMS, l’application récupère les messages en attente toutes les 5 secondes et les envoie via la carte SIM. Gardez l’application ouverte pendant l’envoi des campagnes. Le statut « envoyé » signifie que le téléphone a transmis la demande au service SMS Android, pas que le destinataire a reçu le SMS.</Text>
+          <Text style={styles.noteText}>Après autorisation SMS, l’application récupère les messages en attente toutes les 5 secondes et les envoie via la carte SIM. Le service Android continue le traitement lorsque l’application est réduite. Gardez la notification persistante active et évitez de forcer l’arrêt de l’application. Le statut « envoyé » signifie que le téléphone a transmis la demande au service SMS Android, pas que le destinataire a reçu le SMS.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
