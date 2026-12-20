@@ -42,7 +42,7 @@ export default function App() {
 
   useEffect(() => {
     void SecureStore.getItemAsync(API_URL_KEY).then(saved => {
-      if (saved && /^https:\/\//i.test(saved)) { const normalized = saved.replace(/\\/+$/, ""); setApiUrl(normalized); setApiUrlDraft(normalized); }
+      if (saved && /^https:\/\//i.test(saved)) { const normalized = saved.replace(/\/+$/, ""); setApiUrl(normalized); setApiUrlDraft(normalized); }
     }).catch(() => {});
     void SecureStore.getItemAsync(STATS_KEY).then(raw => {
       if (!raw) return;
@@ -207,8 +207,18 @@ export default function App() {
     return () => { active = false; };
   }, [credentials, smsPermission, apiUrl]);
 
+  async function enableNotifications() {
+    if (Platform.OS !== "android" || Number(Platform.Version) < 33) { setNotificationPermission(true); return; }
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
+      title: "Notifications de la passerelle",
+      message: "Autorisez les notifications et les alertes sonores après transmission des SMS.",
+      buttonPositive: "Autoriser", buttonNegative: "Annuler"
+    });
+    setNotificationPermission(result === PermissionsAndroid.RESULTS.GRANTED);
+  }
+
   async function saveApiUrl() {
-    const normalized = apiUrlDraft.trim().replace(/\\/+$/, "");
+    const normalized = apiUrlDraft.trim().replace(/\/+$/, "");
     if (!/^https:\/\//i.test(normalized)) { Alert.alert("URL invalide", "Utilisez une adresse HTTPS complète, par exemple https://app.g-marketing.fr"); return; }
     await SecureStore.setItemAsync(API_URL_KEY, normalized);
     setApiUrl(normalized);
@@ -317,8 +327,15 @@ export default function App() {
                   <Text style={styles.buttonText}>Autoriser l’envoi SMS</Text>
                 </TouchableOpacity>
               ) : (
-                <Text style={styles.meta}>Autorisation SMS active · service en arrière-plan {backgroundActive ? "actif" : "en cours de démarrage"}</Text>
-              <Text style={styles.meta}>Notifications : {notificationPermission ? "autorisées · alertes sonores" : "désactivées dans Android"}</Text>
+                <>
+                  <Text style={styles.meta}>Autorisation SMS active · service en arrière-plan {backgroundActive ? "actif" : "en cours de démarrage"}</Text>
+                  <Text style={styles.meta}>Notifications : {notificationPermission ? "autorisées · alertes sonores" : "désactivées dans Android"}</Text>
+                  {!notificationPermission ? (
+                    <TouchableOpacity style={[styles.button, styles.secondaryButton]} onPress={() => void enableNotifications()} disabled={busy}>
+                      <Text style={styles.buttonText}>Activer les notifications et le son</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </>
               )}
               <TouchableOpacity style={[styles.button, styles.dangerButton]} onPress={() => void disconnect()} disabled={busy}>
                 <Text style={styles.buttonText}>Déconnecter ce téléphone</Text>
